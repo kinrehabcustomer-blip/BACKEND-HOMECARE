@@ -3,8 +3,9 @@ import { caseCode } from './caseCode.js';
 import { PHYSIO_BUNDLE } from '../lib/addons.js';
 import { ensurePackageCodes } from '../packages/codes.js';
 
-/** ซื้อได้สูงสุดกี่แพ็กในเคสเดียว — 24 = รายเดือนสองปี (ต้องตรงกับ pkg_quantity ใน schema.js/schema.sql) */
-export const MAX_PKG_QUANTITY = 24;
+/** ซื้อได้สูงสุดกี่แพ็กในเคสเดียว — เดิม 24 · ผู้ใช้ขอให้ซื้อได้ไม่จำกัด (30 พ.ย. 2569) จึงเหลือแค่เพดานกันพิมพ์ผิด/ตัวเลขล้น
+    (ต้องตรงกับ pkg_quantity ใน schema.js/schema.sql · ฐานเดิมที่ CHECK ไว้ 24 ถูกขยายเองใน relaxQuantityCheck) */
+export const MAX_PKG_QUANTITY = 9999;
 
 /* แพ็กกายภาพเสริมของเคส Homecare (cases.addon_of / addon_next — ดูท้าย schema.sql)
    เติมคอลัมน์ให้เองตอนใช้ครั้งแรก ฐานที่ยังไม่ได้ migrate จะไม่ล้มกลางการเปิดเคส
@@ -20,6 +21,19 @@ export const MAX_PKG_QUANTITY = 24;
    · ปล่อยค่าจ้างย้อนหลังจะถูกรอบจ่ายเงินเดือนดึงไปจ่ายซ้ำ */
 const CARRY_COLUMNS = ['joined_midway', 'carried_used', 'carried_paid', 'carried_staff_paid'];
 const ADDON_COLUMNS = ['addon_of', 'bill_with_parent', 'addon_next', 'pkg_quantity', ...CARRY_COLUMNS];
+/* ฐานที่สร้างไว้ก่อน 30 พ.ย. 2569 มี CHECK (pkg_quantity BETWEEN 1 AND 24) — ขยายเป็นเพดานใหม่ครั้งเดียว
+   อ่าน catalog ก่อน (ไม่ล็อกตาราง) แก้เฉพาะตอนที่ CHECK ยังเป็นของเดิม · แบบเดียวกับ ensurePositionCheck ของพาร์ทเนอร์ */
+export async function relaxQuantityCheck() {
+  const old = await sql.one(
+    `SELECT conname FROM pg_constraint
+      WHERE conrelid = 'cases'::regclass AND contype = 'c'
+        AND pg_get_constraintdef(oid) LIKE '%pkg_quantity%' AND pg_get_constraintdef(oid) LIKE '%<= 24)%'`,
+  );
+  if (!old) return;
+  await sql.run(`ALTER TABLE cases DROP CONSTRAINT "${old.conname.replace(/"/g, '')}"`);
+  await sql.run(`ALTER TABLE cases ADD CONSTRAINT cases_pkg_quantity_check CHECK (pkg_quantity BETWEEN 1 AND ${MAX_PKG_QUANTITY})`);
+}
+
 let addonLinkReady = null;
 export const ensureAddonLink = () =>
   (addonLinkReady ??= (async () => {
@@ -33,7 +47,7 @@ export const ensureAddonLink = () =>
        WHERE table_schema = current_schema() AND table_name = 'cases' AND column_name = ANY(:cols::text[])`,
       { cols: ADDON_COLUMNS },
     );
-    if (n === ADDON_COLUMNS.length) return;
+    if (n === ADDON_COLUMNS.length) { await relaxQuantityCheck(); return; }
     await sql.run(`ALTER TABLE cases ADD COLUMN IF NOT EXISTS addon_of TEXT
       REFERENCES cases (case_id) ON DELETE SET NULL ON UPDATE CASCADE`);
     await sql.run('CREATE INDEX IF NOT EXISTS idx_cases_addon_of ON cases (addon_of) WHERE addon_of IS NOT NULL');

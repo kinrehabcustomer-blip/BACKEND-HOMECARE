@@ -548,6 +548,8 @@
   .toolbar.cal-bar .picker,
   .toolbar.cal-bar .ss { flex: 0 1 9.5rem; width: auto; min-width: 0; }
   .toolbar.cal-bar > .cal-print-btn { flex: none; }
+  /* ปุ่มสลับ เดือน/สัปดาห์/วัน ไม่ให้ถูกบีบ — มี 3 ปุ่มแล้ว (มุมมองวัน 30 พ.ย. 2569) เดิมปุ่ม "วัน" ล้นกรอบ */
+  .toolbar.cal-bar > .seg { flex: none; }
   .toolbar.cal-bar > .toolbar-action.cal-hero-nav { flex: none; margin: 0 0 0 auto; border-radius: 0.625rem; }
   .toolbar.cal-bar .cal-hero-nav button { min-height: 2.75rem; min-width: 2.75rem; }
   :is(.content, .content > .pull-zone > .pull-content) > .toolbar.cal-bar ~ .table-wrap.cal-print {
@@ -581,6 +583,14 @@
   .cal-bar ~ .cal-print .cal-more { padding: 0.125rem 0; background: none; font-size: 0.75rem; font-weight: 600; color: var(--heading); }
   .cal-bar ~ .cal-print .cal-more:hover { background: none; color: var(--brand); }
 }
+/* จอคอมแคบ (901–1279px): ช่องตัวกรอง 4 ช่องถูกบีบจนเหลือแค่ลูกศร (ตรวจ 30 พ.ย. 2569 หลังเพิ่มปุ่ม "วันนี้")
+   ให้แถบขึ้นบรรทัดใหม่ได้ ช่องตัวกรองกว้างอย่างน้อย 9rem แล้วแบ่งที่ที่เหลือกันเอง */
+@media (min-width: 901px) and (max-width: 1279px) {
+  :is(.content, .content > .pull-zone > .pull-content) > .toolbar.cal-bar { flex-wrap: wrap; }
+  .toolbar.cal-bar select,
+  .toolbar.cal-bar .picker,
+  .toolbar.cal-bar .ss { flex: 1 1 9rem; min-width: 9rem; }
+}
 .cal-bar ~ .cal-print .cal-chip.visit-scheduled { background: var(--tone-blue-bg);   color: var(--tone-blue-ink);   --chip-bar: var(--tone-blue-dot); }
 .cal-bar ~ .cal-print .cal-chip.visit-working   { background: var(--tone-gold-bg);   color: var(--tone-gold-ink);   --chip-bar: var(--tone-gold-dot); }
 .cal-bar ~ .cal-print .cal-chip.visit-done      { background: var(--tone-green-bg);  color: var(--tone-green-ink);  --chip-bar: var(--tone-green-dot); }
@@ -591,6 +601,34 @@
   border: 1.5px dashed var(--tone-orange-dot);
   background: color-mix(in srgb, var(--tone-orange-bg) 45%, var(--surface));
   color: var(--tone-orange-ink);
+}
+/* มุมมองวัน (DayTimeline · 30 พ.ย. 2569): ใช้สีสถานะชุดเดียวกับเดือน/สัปดาห์ — ไม่งั้นเสร็จแล้วเป็นสีเทาไม่ตรงคำอธิบายสี */
+.cal-bar ~ .cal-day .cal-chip.visit-scheduled { background: var(--tone-blue-bg);   color: var(--tone-blue-ink);   --chip-bar: var(--tone-blue-dot); }
+.cal-bar ~ .cal-day .cal-chip.visit-working   { background: var(--tone-gold-bg);   color: var(--tone-gold-ink);   --chip-bar: var(--tone-gold-dot); }
+.cal-bar ~ .cal-day .cal-chip.visit-done      { background: var(--tone-green-bg);  color: var(--tone-green-ink);  --chip-bar: var(--tone-green-dot); }
+.cal-bar ~ .cal-day .cal-chip.visit-stale     { background: var(--tone-orange-bg); color: var(--tone-orange-ink); --chip-bar: var(--tone-orange-dot); }
+.cal-bar ~ .cal-day .cal-chip.visit-missed    { background: var(--tone-red-bg);    color: var(--tone-red-ink);    --chip-bar: var(--tone-red-dot); }
+.cal-bar ~ .cal-day .cal-chip.is-unassigned {
+  background: color-mix(in srgb, var(--tone-orange-bg) 45%, var(--surface));
+  color: var(--tone-orange-ink); --chip-bar: var(--tone-orange-dot);
+}
+/* จุดสีในป้ายสรุปหัวตารางรายวัน — สีชุดเดียวกับคำอธิบายสีด้านบน */
+.cal-bar ~ .cal-day .cal-swatch.visit-scheduled { background: var(--tone-blue-dot); }
+.cal-bar ~ .cal-day .cal-swatch.visit-working   { background: var(--tone-gold-dot); }
+.cal-bar ~ .cal-day .cal-swatch.visit-done      { background: var(--tone-green-dot); }
+.cal-bar ~ .cal-day .cal-swatch.visit-stale     { background: var(--tone-orange-dot); }
+.cal-bar ~ .cal-day .cal-swatch.visit-missed    { background: var(--tone-red-dot); }
+/* เสร็จแล้ว + ลงรายงานแล้ว = ลายคาดสีขาวทับ (30 พ.ย. 2569) — ทุกมุมมองของตารางงาน · ต้องมาหลังสีสถานะ (background แบบย่อล้างลาย) */
+.cal-bar ~ :is(.cal-print, .cal-day) .cal-chip.visit-done.has-report {
+  background-image: repeating-linear-gradient(135deg, rgb(255 255 255 / 0.7) 0 0.625rem, transparent 0.625rem 1.5rem);
+}
+:root[data-theme='dark'] .cal-bar ~ :is(.cal-print, .cal-day) .cal-chip.visit-done.has-report {
+  background-image: repeating-linear-gradient(135deg, rgb(255 255 255 / 0.1) 0 0.625rem, transparent 0.625rem 1.5rem);
+}
+/* คำอธิบายสี "ลงรายงานแล้ว" — สี่เหลี่ยมมนเล็กมีลายคาด (จุดกลม 10px เห็นลายไม่ชัด) */
+.cal-hero:has(+ .cal-bar) .cal-swatch.visit-done.has-report {
+  width: 1.125rem !important; border-radius: 0.25rem !important;
+  background-image: repeating-linear-gradient(135deg, rgb(255 255 255 / 0.85) 0 2px, transparent 2px 5px);
 }
 /* มือถือ (MobileCalendar ในหน้าหลังบ้าน): จุดสีใต้วัน/หน้ารายการ ใช้สีชุดเดียวกับชิป */
 .cal-bar ~ .mcal .mcal-dot.visit-scheduled { background: var(--tone-blue-dot); }

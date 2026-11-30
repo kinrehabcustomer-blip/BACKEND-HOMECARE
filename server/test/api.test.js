@@ -5607,6 +5607,12 @@ if (process.env.RUN_DB_TESTS !== '1') {
       await sql.run(`INSERT INTO case_reports (case_id, visit_id, report_date, pulse) VALUES (:cid, :v, :d, 80)`, { cid: id, v: due.visit_id, d: day(-1) });
       const pending = await claimVisitNotificationOutbox(500);
       assert.ok(!pending.some((p) => p.event_kind === 'report_missing' && p.visit_id === due.visit_id), 'ลงรายงานแล้วไม่ส่ง');
+      // ตารางงานบอกว่ากะไหนลงรายงานแล้ว (ลายคาดสีขาว · 30 พ.ย. 2569)
+      for (const d of [day(-1), day(-3)]) {
+        const cal = (await get(`/api/cases/calendar?year=${d.slice(0, 4)}&month=${d.slice(5, 7)}`, MANAGER)).body;
+        const row = cal.find((x) => x.visit_id === (d === day(-1) ? due.visit_id : old.visit_id));
+        assert.equal(row?.has_report, d === day(-1), `has_report ของกะวันที่ ${d}`);
+      }
 
       // กะพาร์ทเนอร์ไม่เตือน (หัวหน้าบริษัทลงรายงานเอง)
       const p = await sql.one(`INSERT INTO partners (name, rate_per_visit) VALUES ('ร พาร์ทเนอร์', 100) RETURNING partner_id`);
@@ -5760,7 +5766,23 @@ if (process.env.RUN_DB_TESTS !== '1') {
       const one = await call('POST', '/api/cases', { case_type: 'other', client_name: 'Qty default', service_kind: 'physio', physio_package_id: pkgId }, MANAGER);
       assert.equal(one.body.pkg_quantity, 1);
       assert.equal(Number(one.body.staff_pay), 4000);
-      assert.equal((await call('POST', '/api/cases', { case_type: 'other', client_name: 'Qty over', pkg_quantity: 25 }, MANAGER)).status, 400);
+      // ซื้อได้ไม่จำกัด (30 พ.ย. 2569 · เดิมเพดาน 24) — เพดาน 9999 แค่กันพิมพ์ผิด
+      const many = await call('POST', '/api/cases', { case_type: 'other', client_name: 'Qty many', service_kind: 'physio', physio_package_id: pkgId, pkg_quantity: 31 }, MANAGER);
+      assert.equal(many.status, 201, JSON.stringify(many.body));
+      assert.equal(many.body.pkg_quantity, 31);
+      assert.equal((await call('POST', '/api/cases', { case_type: 'other', client_name: 'Qty over', pkg_quantity: 10000 }, MANAGER)).status, 400);
+      // ฐานเดิมที่ยัง CHECK เพดาน 24 — ขยายเองครั้งเดียว (relaxQuantityCheck) ไม่ต้อง migrate มือ
+      {
+        const { relaxQuantityCheck } = await import('../src/cases/addonLink.js');
+        const cons = await sql.one(`SELECT conname FROM pg_constraint WHERE conrelid = 'cases'::regclass AND contype = 'c'
+                                      AND pg_get_constraintdef(oid) LIKE '%pkg_quantity%'`);
+        await sql.run(`UPDATE cases SET pkg_quantity = 1 WHERE pkg_quantity > 24`);
+        await sql.run(`ALTER TABLE cases DROP CONSTRAINT "${cons.conname}"`);
+        await sql.run('ALTER TABLE cases ADD CONSTRAINT cases_pkg_quantity_check CHECK (pkg_quantity BETWEEN 1 AND 24)');
+        await relaxQuantityCheck();
+        await sql.run('UPDATE cases SET pkg_quantity = 50 WHERE case_id = :id', { id: many.body.case_id });
+        assert.equal((await sql.one('SELECT pkg_quantity FROM cases WHERE case_id = :id', { id: many.body.case_id })).pkg_quantity, 50);
+      }
 
       // Homecare: เพดานวันของรูปแบบ × จำนวน
       const fmt = await call('POST', '/api/packages/formats', { name: 'ทดสอบรายสัปดาห์ qty', category: 'weekly', graded: false }, MANAGER);

@@ -1821,7 +1821,7 @@ export default function CaseFormPage() {
           {showQty && (
             <label>จำนวนที่ซื้อ ({qtyUnit})
               <input
-                type="number" min="1" max="24" step="1" inputMode="numeric"
+                type="number" min="1" step="1" inputMode="numeric"
                 name="pkg_quantity"
                 value={form.pkg_quantity}
                 disabled={serviceLocked}

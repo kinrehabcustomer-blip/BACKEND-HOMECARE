@@ -610,7 +610,7 @@ ALTER TABLE cases ADD COLUMN IF NOT EXISTS physio_package_id INTEGER
 -- ราคา/ค่าจ้าง/จำนวนวันหรือครั้งที่ลงนัดได้ คูณด้วยตัวนี้ · เคสเก่าทั้งหมด = 1 (ซื้อแพ็กเดียว)
 -- ตัวเตรียมคอลัมน์ฝั่งโค้ดอยู่ที่ cases/addonLink.js (ensureAddonLink) — เพดานต้องตรงกับ MAX_PKG_QUANTITY
 ALTER TABLE cases ADD COLUMN IF NOT EXISTS pkg_quantity INTEGER NOT NULL DEFAULT 1
-  CHECK (pkg_quantity BETWEEN 1 AND 24);
+  CHECK (pkg_quantity BETWEEN 1 AND 9999); -- เดิม 24 · ขยาย 30 พ.ย. 2569 (ซื้อได้ไม่จำกัด)
 
 -- เคสที่เข้าระบบกลางทาง (19 พ.ย. 2569) — ยอดยกมาจากก่อนมีในระบบ (ตัวเตรียมฝั่งโค้ด: cases/addonLink.js)
 -- carried_used = ครั้ง (กายภาพ) / วัน (Homecare) ที่ใช้ไปแล้ว · carried_paid = ลูกค้าจ่ายแล้วนอกระบบ

@@ -50,6 +50,8 @@ const todayISO = () => isoOf(new Date());
  * กะขาดงานไม่ให้ย้าย — ประวัติขาดงานของวันเดิมจะหายไป
  */
 const ACTIVE_CASE = ['unassigned', 'assigned', 'in_progress'];
+/** กะเสร็จแล้ว (เช็คเอาท์ครบ) และมีรายงานของกะนั้น — วาดลายคาดสีขาวในตารางงาน (30 พ.ย. 2569) */
+const reportDone = (c) => c.state === 'done' && Boolean(c.has_report);
 const canMove = (c, today) => c.state === 'scheduled' && ACTIVE_CASE.includes(c.status) && c.visit_date >= today;
 
 /** ช่องเวลาในมุมมองสัปดาห์ — ชั่วโมงละช่อง ทั้ง 24 ชม. (กะดึกของ Homecare เริ่ม 20:00 ได้) */
@@ -88,7 +90,8 @@ export default function CalendarPage() {
   }, [printing]);
 
   const get = (key) => params.get(key) ?? '';
-  const view = get('view') === 'week' ? 'week' : 'month';
+  // มุมมอง: เดือน (ค่าตั้งต้น) · สัปดาห์ · วัน (ตารางช่องละครึ่งชั่วโมง · ผู้ใช้ขอ 30 พ.ย. 2569)
+  const view = ['week', 'day'].includes(get('view')) ? get('view') : 'month';
   const slotted = view === 'week' && !narrow; // slot ชั่วโมงในช่องวัน — เฉพาะมุมมองสัปดาห์บนจอกว้าง
   // วันอ้างอิงจุดเดียว — มุมมองเดือนใช้ปี/เดือนของมัน มุมมองสัปดาห์ใช้สัปดาห์ที่มันอยู่
   const anchor = /^\d{4}-\d{2}-\d{2}$/.test(get('date')) ? get('date') : todayISO();
@@ -121,6 +124,7 @@ export default function CalendarPage() {
   /* deps เป็นปี/เดือน (หรือวันแรกของสัปดาห์) ไม่ใช่ anchor ทั้งวัน — บนมือถือการกดเลือกวันเปลี่ยน anchor
      ถ้า days เปลี่ยนตามทุกครั้ง ปฏิทินจะโหลดข้อมูลทั้งเดือนใหม่ทุกครั้งที่แตะวัน */
   const days = useMemo(() => {
+    if (view === 'day') return [anchor];
     if (view === 'week') {
       return Array.from({ length: 7 }, (_, i) => {
         const d = new Date(`${weekStartKey}T00:00:00`);
@@ -130,7 +134,7 @@ export default function CalendarPage() {
     }
     const total = new Date(year, month, 0).getDate();
     return Array.from({ length: total }, (_, i) => iso(year, month, i + 1));
-  }, [view, view === 'week' ? weekStartKey : '', year, month]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [view, view === 'week' ? weekStartKey : view === 'day' ? anchor : '', year, month]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     api.assignableEmployees().then(setStaff).catch(() => {});
@@ -186,7 +190,8 @@ export default function CalendarPage() {
   /** ขยับช่วงที่ดู — เดือนละก้าว หรือสัปดาห์ละก้าวตามมุมมอง */
   function shift(delta) {
     const d = new Date(anchorDate);
-    if (view === 'week') d.setDate(d.getDate() + delta * 7);
+    if (view === 'day') d.setDate(d.getDate() + delta);
+    else if (view === 'week') d.setDate(d.getDate() + delta * 7);
     else {
       // ตั้งเป็นวันที่ 1 ก่อนเลื่อนเดือน — 31 ม.ค. + 1 เดือน จะกลายเป็น "31 ก.พ." แล้วล้นไป มี.ค. (ข้ามเดือนไปเลย)
       d.setDate(1);
@@ -236,6 +241,11 @@ export default function CalendarPage() {
     if (hour == null) return key !== dragging.visit_date;
     // แถว "ไม่ระบุเวลา" ของมุมมองสัปดาห์ รับเฉพาะกะที่ไม่มีเวลาอยู่แล้ว — กะที่มีเวลาต้องลงช่องชั่วโมง
     if (hour === 'none') return !dragging.planned_start && key !== dragging.visit_date;
+    // ช่องครึ่งชั่วโมงของมุมมองวัน ('HH:MM') — วางได้ทุกช่องที่ยังไม่ผ่านไป ยกเว้นเวลาเดิมของกะนั้น
+    if (typeof hour === 'string' && /^\d\d:\d\d$/.test(hour)) {
+      if (key === today && toMin(hour) < nowMinutes()) return false;
+      return !(key === dragging.visit_date && dragging.planned_start === hour);
+    }
     if (typeof hour !== 'number') return false; // แถว "ก่อน 08:00" / "หลัง 20:00" — ไม่รู้เวลาเริ่ม จึงวางไม่ได้
     if (key === today && hour * 60 < nowMinutes()) return false; // ชั่วโมงที่ผ่านไปแล้วของวันนี้
     const sameSlot = key === dragging.visit_date && dragging.planned_start && Number(dragging.planned_start.slice(0, 2)) === hour;
@@ -258,7 +268,8 @@ export default function CalendarPage() {
         e.preventDefault();
         e.stopPropagation();
         if (canDropOn(key, hour)) {
-          const times = typeof hour === 'number' ? timesForHour(dragging, hour) : null;
+          const times = typeof hour === 'number' ? timesForHour(dragging, hour)
+            : typeof hour === 'string' && /^\d\d:\d\d$/.test(hour) ? timesForStart(dragging, hour) : null;
           setPendingMove({ visit: dragging, to: key, times });
         }
         setDragging(null);
@@ -275,7 +286,8 @@ export default function CalendarPage() {
       /* สีตามสถานะ "กะ" (เช็คอินแล้วหรือยัง) ไม่ใช่สถานะ "เคส" — คนดูตารางงาน
          อยากรู้ว่ากะนี้เรียบร้อยไหม ไม่ใช่ว่าเคสอยู่ขั้นไหนของสัญญา */
       /* is-unassigned = ยังไม่มีคนรับกะนี้ — ดีไซน์ v2 วาดขอบประ (หน้าตาอย่างเดียว) */
-      className={`cal-chip visit-${c.state}${c.assigned_name ? '' : ' is-unassigned'}${canMove(c, today) ? ' is-movable' : ''}${dragging?.visit_id === c.visit_id ? ' is-dragging' : ''}`}
+      /* has-report = เสร็จแล้วและลงรายงานครบ — ลายคาดสีขาว (ผู้ใช้ขอ 30 พ.ย. 2569) */
+      className={`cal-chip visit-${c.state}${reportDone(c) ? ' has-report' : ''}${c.assigned_name ? '' : ' is-unassigned'}${canMove(c, today) ? ' is-movable' : ''}${dragging?.visit_id === c.visit_id ? ' is-dragging' : ''}`}
       onClick={() => patch({ open: c.case_id })}
       draggable={canMove(c, today)}
       onDragStart={(e) => {
@@ -291,7 +303,8 @@ export default function CalendarPage() {
         c.client_name,
         c.assigned_name ?? 'ยังไม่จับคู่พนักงาน',
         VISIT_STATE_LABELS[c.state],
-        canMove(c, today) && (slotted ? 'ลากลงช่องเวลาของวันที่ต้องการเพื่อย้าย' : 'ลากไปวันอื่นเพื่อย้าย'),
+        reportDone(c) && 'ลงรายงานแล้ว',
+        canMove(c, today) && (slotted || view === 'day' ? 'ลากลงช่องเวลาที่ต้องการเพื่อย้าย' : 'ลากไปวันอื่นเพื่อย้าย'),
       ].filter(Boolean).join(' · ')}
     >
       {timeRange(c) && <span className="cal-chip-time">{timeRange(c)}</span>}
@@ -301,19 +314,22 @@ export default function CalendarPage() {
   );
 
   const rangeTitle =
-    view === 'week'
-      ? `${formatDate(days[0])} – ${formatDate(days[6])}`
-      : `${MONTH_LABELS[mm]} ${toBuddhistYear(year)}`;
+    view === 'day' ? `${new Date(`${anchor}T00:00:00`).toLocaleDateString('th-TH', { weekday: 'long' })} ${formatDate(anchor)}`
+      : view === 'week'
+        ? `${formatDate(days[0])} – ${formatDate(days[6])}`
+        : `${MONTH_LABELS[mm]} ${toBuddhistYear(year)}`;
+  const kicker = view === 'day' ? 'ตารางงานรายวัน' : view === 'week' ? 'ตารางงานรายสัปดาห์' : 'ตารางงานประจำเดือน';
+  const unitName = view === 'day' ? 'วัน' : view === 'week' ? 'สัปดาห์' : 'เดือน';
 
   /* ปุ่มเลื่อนช่วงเวลา ‹ วันนี้ › — ท้ายแถบตัวกรอง เฉพาะจอกว้าง
      มือถือไม่มีปุ่มนี้ (ผู้ใช้ขอ 10 พ.ย. 2569) — ปัดตารางใน MobileCalendar ซ้าย/ขวาเพื่อเปลี่ยนเดือนแทน */
   const navButtons = (
     <>
-      <button type="button" onClick={() => shift(-1)} aria-label={view === 'week' ? 'สัปดาห์ก่อนหน้า' : 'เดือนก่อนหน้า'}>
+      <button type="button" onClick={() => shift(-1)} aria-label={`${unitName}ก่อนหน้า`}>
         <LineIcon name="chevron" className="cal-hero-prev" />
       </button>
       <button type="button" onClick={() => patch({ date: '' })}>วันนี้</button>
-      <button type="button" onClick={() => shift(1)} aria-label={view === 'week' ? 'สัปดาห์ถัดไป' : 'เดือนถัดไป'}>
+      <button type="button" onClick={() => shift(1)} aria-label={`${unitName}ถัดไป`}>
         <LineIcon name="chevron" className="cal-hero-next" />
       </button>
     </>
@@ -330,11 +346,11 @@ export default function CalendarPage() {
           <span className="cal-hero-icon" aria-hidden="true"><LineIcon name="calendar" /></span>
           <div>
             <p className="cal-hero-kicker">
-              {view === 'week' ? 'ตารางงานรายสัปดาห์' : 'ตารางงานประจำเดือน'}
+              {kicker}
               {loading && ' · กำลังโหลด…'}
             </p>
             <h2 className="cal-title">
-              {view === 'week' ? rangeTitle : (
+              {view !== 'month' ? rangeTitle : (
                 <>{MONTH_LABELS[mm]} <span className="cal-hero-year">{toBuddhistYear(year)}</span></>
               )}
             </h2>
@@ -349,6 +365,11 @@ export default function CalendarPage() {
               {VISIT_STATE_LABELS[s]}
             </span>
           ))}
+          {/* คู่กับชิปลายคาด (เสร็จแล้ว + ลงรายงานแล้ว) */}
+          <span className="cal-legend-item">
+            <i className="cal-swatch visit-done has-report" aria-hidden="true" />
+            ลงรายงานแล้ว
+          </span>
           {/* คู่กับชิปขอบประ (กะที่ยังไม่มีคนรับ) — ดีไซน์ v2 */}
           <span className="cal-legend-item">
             <i className="cal-swatch is-unassigned" aria-hidden="true" />
@@ -364,6 +385,8 @@ export default function CalendarPage() {
           <span className="seg">
             <button className={view === 'month' ? 'on' : ''} onClick={() => patch({ view: '' })}>เดือน</button>
             <button className={view === 'week' ? 'on' : ''} onClick={() => patch({ view: 'week' })}>สัปดาห์</button>
+            {/* ปุ่ม "วันนี้" (ผู้ใช้ขอ 30 พ.ย. 2569) — กดแล้วเปิดตารางรายวันของวันนี้ · เลื่อนไปวันอื่นต่อได้ด้วย ‹ › */}
+            <button className={view === 'day' ? 'on' : ''} onClick={() => patch({ view: 'day', date: '' })}>วันนี้</button>
           </span>
         )}
         filtered={filtered}
@@ -411,7 +434,19 @@ export default function CalendarPage() {
       {error && <p className="error no-print">{error}</p>}
 
       {/* มือถือ: ตารางเดือนย่อ (จุดสีใต้วัน) + รายการงานจากวันที่เลือก — วันที่เลือก = anchor ใน URL */}
-      {narrow ? (
+      {view === 'day' ? (
+        /* มุมมองวัน — ตารางช่องละครึ่งชั่วโมง ทั้งจอกว้างและมือถือ (ลากย้ายได้เฉพาะจอที่มีเมาส์) */
+        <DayTimeline
+          day={anchor}
+          list={byDay.get(anchor) ?? []}
+          chip={chip}
+          today={today}
+          dragging={dragging}
+          dropKey={dropDay}
+          canDropOn={canDropOn}
+          dropProps={dropProps}
+        />
+      ) : narrow ? (
         <MobileCalendar
           days={days}
           byDay={byDay}
@@ -512,7 +547,7 @@ export default function CalendarPage() {
         const clientName = clients.find(([id]) => id === clientCase)?.[1];
         return (
           <CalendarPrintDoc
-            kicker={view === 'week' ? 'ตารางงานรายสัปดาห์' : 'ตารางงานประจำเดือน'}
+            kicker={kicker}
             title={employeeId ? `${rangeTitle} · ${personName}` : rangeTitle}
             rangeText={`${formatDate(days[0])} – ${formatDate(days[days.length - 1])}`}
             days={days}
@@ -732,6 +767,209 @@ function DaySlots({ day, list, chip, dragging, dropKey, canDropOn, dropProps }) 
       {byHour.has('early') && row('early', `ก่อน ${hh(FIRST_SLOT)}`)}
       {SLOT_HOURS.map((h) => row(h, hh(h)))}
       {byHour.has('late') && row('late', `หลัง ${hh(LAST_SLOT)}`)}
+    </div>
+  );
+}
+
+/**
+ * ตารางรายวัน ช่องละครึ่งชั่วโมง 08:00–20:00 (ผู้ใช้ขอ 30 พ.ย. 2569 · แคบลงจากเต็มวันตามที่ขอรอบสอง)
+ * กะเป็นแถบยาวตามช่วงเวลาจริง (เริ่ม–จบ) · กะที่ทับเวลากันแบ่งคอลัมน์วางข้างกัน · ไม่ระบุเวลาจบ = 1 ชม.
+ * กะที่คาบขอบช่วง ตัดให้อยู่ในช่วง (เช่น 07:00–09:00 วาดเป็น 08:00–09:00 แต่การ์ดยังบอกเวลาจริง)
+ * กะที่อยู่นอกช่วงทั้งกะ (เช้ามืด / กะดึก Homecare 20:00–08:00) ไม่หาย — อยู่แถว "ก่อน 08:00" / "หลัง 20:00"
+ * ไม่ระบุเวลา = แถวบนสุดแยกต่างหาก
+ * ลากกะลงช่องไหน = ย้ายไปเริ่มเวลานั้น (ความยาวกะเท่าเดิม · ต้องกดยืนยันก่อน แบบเดียวกับมุมมองอื่น)
+ * เปิดมาเลื่อนไปที่กะแรกของวันเอง · วันว่างเลื่อนไปที่ 08:00 · วันนี้มีเส้นบอกเวลาปัจจุบัน
+ */
+const DAY_FROM = 8 * 60;
+const DAY_TO = 20 * 60;
+const HALF_HOURS = Array.from({ length: (DAY_TO - DAY_FROM) / 30 }, (_, i) => DAY_FROM + i * 30);
+const mmText = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+
+/** ช่วงเวลาจริงของกะ (นาทีของวัน) — ไม่ระบุเวลาจบ = 1 ชม. · ข้ามเที่ยงคืน = ถึงสุดวัน */
+const spanOfVisit = (c) => {
+  const start = toMin(c.planned_start);
+  let end = c.planned_end ? toMin(c.planned_end) : start + 60;
+  if (end <= start) end = 24 * 60;
+  return { start, end };
+};
+
+/** ตำแหน่งของกะในช่วง 08:00–20:00 — คอลัมน์ (lane) ภายในกลุ่มที่ทับเวลากัน แบบปฏิทินทั่วไป */
+function layoutDay(list) {
+  const items = list
+    .filter((c) => c.planned_start)
+    .map((c) => ({ c, ...spanOfVisit(c) }))
+    .filter((it) => it.end > DAY_FROM && it.start < DAY_TO)
+    .map((it) => {
+      const start = Math.max(it.start, DAY_FROM);
+      const end = Math.min(it.end, DAY_TO);
+      return { c: it.c, start, end: Math.max(end, Math.min(start + 30, DAY_TO)) };
+    })
+    .sort((a, b) => a.start - b.start || b.end - a.end);
+  const out = [];
+  let group = [];
+  let groupEnd = -1;
+  const flush = () => {
+    const lanes = [];
+    for (const it of group) {
+      let i = lanes.findIndex((end) => end <= it.start);
+      if (i < 0) { i = lanes.length; lanes.push(0); }
+      lanes[i] = it.end;
+      it.lane = i;
+    }
+    for (const it of group) it.lanes = lanes.length;
+    out.push(...group);
+    group = [];
+  };
+  for (const it of items) {
+    if (group.length && it.start >= groupEnd) { flush(); groupEnd = -1; }
+    group.push(it);
+    groupEnd = Math.max(groupEnd, it.end);
+  }
+  if (group.length) flush();
+  return out;
+}
+
+function DayTimeline({ day, list, chip, today, dragging, dropKey, canDropOn, dropProps }) {
+  const boxRef = useRef(null);
+  const items = useMemo(() => layoutDay(list), [list]);
+  const untimed = list.filter((c) => !c.planned_start);
+  // นอกช่วงทั้งกะ — แถวแยก "ก่อน 08:00" / "หลัง 20:00" (วางไม่ได้ · ย้ายไปเวลานอกช่วงใช้ปุ่ม "ย้ายวัน / เวลา")
+  const early = list.filter((c) => c.planned_start && spanOfVisit(c).end <= DAY_FROM);
+  const late = list.filter((c) => c.planned_start && spanOfVisit(c).start >= DAY_TO);
+  const first = items.length ? Math.floor(items[0].start / 30) * 30 : DEFAULT_HOUR * 60;
+  const pos = (m) => (m - DAY_FROM) / 30; // จำนวนช่องนับจาก 08:00
+
+  // เลื่อนไปที่กะแรกตอนเปิดวัน/ข้อมูลเปลี่ยน — ไม่ทำระหว่างลาก (ช่องจะกระโดดหนีเมาส์)
+  const draggingNow = Boolean(dragging);
+  useLayoutEffect(() => {
+    if (draggingNow) return;
+    const box = boxRef.current;
+    const row = box?.querySelector(`[data-min="${first}"]`);
+    if (box && row) box.scrollTop = Math.max(0, row.offsetTop - 8);
+  }, [day, first, draggingNow]);
+
+  /* ความสูงช่อง = แบ่งความสูงกล่องให้ 08:00–20:00 พอดีจอ (ไม่ต่ำกว่า 44px — จอเตี้ยค่อยเลื่อน) · ปรับตามขนาดหน้าต่าง */
+  const gridRef = useRef(null);
+  useLayoutEffect(() => {
+    const box = boxRef.current;
+    const grid = gridRef.current;
+    if (!box || !grid) return undefined;
+    const fit = () => {
+      const pad = 20; // padding บน-ล่างของ .cal-day-grid (0.625rem × 2)
+      const h = Math.max(44, Math.floor((box.clientHeight - pad) / HALF_HOURS.length));
+      grid.style.setProperty('--slot-h', h + 'px');
+    };
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(box);
+    return () => ro.disconnect();
+  }, []);
+
+  // เส้นเวลาปัจจุบัน — เดินตามนาฬิกาทุกนาที เฉพาะวันนี้
+  const [now, setNow] = useState(() => nowMinutes());
+  useEffect(() => {
+    if (day !== today) return undefined;
+    const t = setInterval(() => setNow(nowMinutes()), 60_000);
+    return () => clearInterval(t);
+  }, [day, today]);
+
+  // สรุปหัวตาราง — นับตามสถานะกะ (เฉพาะสถานะที่มี) + กะที่ยังไม่มีคน · จำนวนคนที่มีกะวันนี้
+  const counts = [
+    ...CAL_STATES.map((st) => [st, list.filter((c) => c.state === st).length, VISIT_STATE_LABELS[st]]),
+    ['unassigned', list.filter((c) => !c.assigned_name).length, 'ยังไม่จับคู่'],
+  ].filter(([, n]) => n > 0);
+  const staffCount = new Set(list.map((c) => c.assigned_name).filter(Boolean)).size;
+  const nowInRange = now >= DAY_FROM && now < DAY_TO;
+  const scrollToNow = () => {
+    const box = boxRef.current;
+    const row = box?.querySelector(`[data-min="${Math.floor(now / 30) * 30}"]`);
+    if (box && row) box.scrollTo({ top: Math.max(0, row.offsetTop - box.clientHeight / 3), behavior: 'smooth' });
+  };
+
+  const slotClass = (key, extra) => [
+    extra,
+    dragging && (canDropOn(day, key) ? 'is-drop-ok' : 'is-drop-no'),
+    dropKey === `${day}|${key}` && 'is-drop-over',
+  ].filter(Boolean).join(' ');
+
+  return (
+    <div className={`cal-day${dragging ? ' is-dragging' : ''}`}>
+      {/* หัวตาราง: จำนวนกะ · จำนวนคน · แยกตามสถานะ (จุดสีเดียวกับคำอธิบายสีด้านบน) · วันนี้มีปุ่มไปที่เวลาปัจจุบัน */}
+      <div className="cal-tl-head">
+        <div className="cal-tl-total">
+          {list.length > 0 && <b>{list.length}</b>}
+          <span>{list.length === 0 ? 'ไม่มีกะในวันนี้' : `กะ · ${staffCount} คน`}</span>
+        </div>
+        {list.length > 0 && (
+          <div className="cal-tl-states">
+            {counts.map(([key, n, label]) => (
+              <span key={key} className="cal-tl-state">
+                <i className={`cal-swatch ${key === 'unassigned' ? 'is-unassigned' : `visit-${key}`}`} aria-hidden="true" />
+                {label} <b>{n}</b>
+              </span>
+            ))}
+          </div>
+        )}
+        {day === today && nowInRange && (
+          <button type="button" className="btn tiny cal-tl-now-btn" onClick={scrollToNow}>
+            <LineIcon name="clock" className="btn-ico" />ไปที่เวลาปัจจุบัน
+          </button>
+        )}
+      </div>
+      {/* ไม่ระบุเวลา — แถวแยกบนสุด (วางที่นี่ = ย้ายแค่วัน · รับเฉพาะกะที่ไม่มีเวลาอยู่แล้ว) */}
+      {(untimed.length > 0 || (dragging && !dragging.planned_start)) && (
+        <div className={slotClass('none', 'cal-day-none')} {...dropProps(day, 'none')}>
+          <span className="cal-day-time is-none">ไม่ระบุเวลา</span>
+          <div className="cal-day-none-chips">{untimed.map(chip)}</div>
+        </div>
+      )}
+      {early.length > 0 && (
+        <div className="cal-day-none is-outside">
+          <span className="cal-day-time is-none">ก่อน 08:00</span>
+          <div className="cal-day-none-chips">{early.map(chip)}</div>
+        </div>
+      )}
+      <div className="cal-day-scroll" ref={boxRef}>
+        <div className="cal-day-grid" ref={gridRef}>
+          {HALF_HOURS.map((m) => {
+            const t = mmText(m);
+            return (
+              <div key={m} data-min={m} className={slotClass(t, `cal-day-slot${m % 60 === 0 ? ' is-hour' : ''}`)} {...dropProps(day, t)}>
+                <span className="cal-day-time">{t}</span>
+              </div>
+            );
+          })}
+          {/* เส้นปิดท้ายช่วง 20:00 */}
+          <div className="cal-day-slot is-hour is-end" aria-hidden="true"><span className="cal-day-time">{mmText(DAY_TO)}</span></div>
+          <div className="cal-day-items">
+            {items.map((it) => (
+              <div
+                key={it.c.visit_id}
+                className="cal-day-item"
+                style={{
+                  top: `calc(var(--slot-h) * ${pos(it.start)})`,
+                  height: `calc(var(--slot-h) * ${(it.end - it.start) / 30})`,
+                  left: `${(it.lane / it.lanes) * 100}%`,
+                  width: `${100 / it.lanes}%`,
+                }}
+              >
+                {chip(it.c)}
+              </div>
+            ))}
+          </div>
+          {day === today && nowInRange && (
+            <div className="cal-day-now" style={{ top: `calc(var(--slot-h) * ${pos(now)})` }} aria-hidden="true">
+              <span>{mmText(now)}</span>
+            </div>
+          )}
+        </div>
+      </div>
+      {late.length > 0 && (
+        <div className="cal-day-none is-outside is-late">
+          <span className="cal-day-time is-none">หลัง 20:00</span>
+          <div className="cal-day-none-chips">{late.map(chip)}</div>
+        </div>
+      )}
     </div>
   );
 }

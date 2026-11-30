@@ -4721,7 +4721,9 @@ export async function calendar({ year, month, employee_id }) {
                  ELSE COALESCE(ve.first_name || ' ' || ve.last_name, ce.first_name || ' ' || ce.last_name) END AS assigned_name,
             CASE WHEN v.partner_id IS NOT NULL THEN ve.position ELSE COALESCE(ve.position, ce.position) END AS assigned_position,
             v.partner_id, v.partner_status,
-            (SELECT pt.name FROM partners pt WHERE pt.partner_id = v.partner_id) AS partner_name
+            (SELECT pt.name FROM partners pt WHERE pt.partner_id = v.partner_id) AS partner_name,
+            -- กะนี้ลงรายงานแล้วหรือยัง — หน้าตารางงานวาดลายคาดสีขาวให้กะที่เสร็จแล้วและมีรายงาน (30 พ.ย. 2569)
+            EXISTS (SELECT 1 FROM case_reports r WHERE r.visit_id = v.visit_id) AS has_report
      FROM case_visits v
      JOIN cases c ON c.case_id = v.case_id
      LEFT JOIN employees ve ON ve.employee_id = v.assigned_to
