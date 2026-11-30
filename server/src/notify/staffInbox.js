@@ -107,6 +107,15 @@ export async function inboxVisitChange(tx, row) {
   await push(tx, { ...base, employeeId: row.new_assignee, kind: 'visits_added', payload: { ...fresh, total: 1, last_date: row.new_date } });
 }
 
+/** ลืมลงรายงาน (visitReminders.js claimDueReportReminders · 30 พ.ย. 2569) — กดแล้วเปิดฟอร์มรายงานของนัดนั้น */
+export async function inboxReportMissing(r) {
+  await push(sql, {
+    employeeId: r.employee_id, kind: 'report_missing', caseId: r.case_id, visitId: r.visit_id,
+    key: `report-missing:${r.visit_id}:${r.employee_id}`,
+    payload: { client: r.client_name, date: r.visit_date, start: r.planned_start ?? null, visit_no: r.visit_no ?? null },
+  });
+}
+
 /**
  * งานใหม่ที่ KIN ส่งให้พาร์ทเนอร์ (partners/repo.js · 21 พ.ย. 2569) — หัวหน้าพาร์ทเนอร์ทุกคนของบริษัทนั้นได้หนึ่งแจ้งเตือน
  * db = transaction ของการส่ง (ensureStaffInbox ก่อนเปิด tx) · ส่ง push ก่อนตอบคำขอ (markPushPending ใน push)

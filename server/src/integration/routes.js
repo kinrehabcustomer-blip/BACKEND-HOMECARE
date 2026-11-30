@@ -20,6 +20,7 @@ import * as family from '../lib/family.js';
 import {
   claimDueVisitReminders,
   claimDueFamilyReminders,
+  claimDueReportReminders,
   claimVisitChanges,
   claimVisitNotificationOutbox,
   ackVisitNotificationOutbox,
@@ -705,6 +706,8 @@ integrationRouter.post(
     await claimDueVisitReminders();
     await claimDueFamilyReminders();
     await claimVisitChanges();
+    // ลืมลงรายงาน 18:00 ของวันนัด (30 พ.ย. 2569) — พังก็ไม่ขวางการเตือนนัด/คิว LINE อื่น
+    await claimDueReportReminders().catch((err) => console.error('[report-reminder]:', err?.message ?? err));
     /* แจ้งเตือนบนมือถือ (notify/webPush.js) — อาศัยรอบ 15 นาทีนี้สร้างเตือนก่อนนัดของทุกคนแล้วส่ง push
        พังก็ไม่ขวางคิว LINE ด้านล่าง */
     await pushReminders().catch((err) => console.error('[web-push] reminders:', err?.message ?? err));

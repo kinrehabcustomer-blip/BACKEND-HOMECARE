@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../api.js';
 import { useAuth } from '../auth.jsx';
 import CaseLocationLink from './CaseLocationLink.jsx';
@@ -32,7 +32,7 @@ function Field({ label, value }) {
  * popup รายละเอียดเคส (อ่านอย่างเดียว) สำหรับพนักงานภาคสนาม
  * ดึงจาก /api/my/cases/:id ซึ่งกรองให้เห็นเฉพาะเคสของตัวเอง และไม่มีข้อมูลการเงิน
  */
-export default function MyCaseModal({ caseId, onClose }) {
+export default function MyCaseModal({ caseId, reportVisitId = null, onClose }) {
   const sheetRef = useSheetSwipe(onClose); // จอแคบ: ปัดลงเพื่อปิด
   // รหัสของผู้ใช้ที่ล็อกอินอยู่ — ใช้ตัดสินว่ารายงานใบไหนเป็นของตัวเอง (จึงจะกดแก้ได้)
   const authUser = useAuth()?.user;
@@ -89,6 +89,18 @@ export default function MyCaseModal({ caseId, onClose }) {
     ? item.visits.filter((v) => v.assigned_to === me && v.visit_date <= todayTH() && v.status !== 'cancelled').reverse()
     : [];
   const openHistory = (adding) => setReportsOpen(adding ? 'add' : 'view');
+  /* มาจากเตือนลืมลงรายงาน (?visit=) — เปิดฟอร์มลงรายงานของนัดนั้นให้เลยครั้งเดียว
+     นัดนั้นต้องอยู่ในรายการที่ลงย้อนหลังได้ (กะของตัวเอง · ไม่ยกเลิก · เคสยังไม่จบ) ไม่งั้นแค่เปิดหน้าเคส */
+  const autoReport = useRef(false);
+  useEffect(() => {
+    if (!reportVisitId || autoReport.current || !item) return;
+    autoReport.current = true;
+    // เกณฑ์เดียวกับ backfillVisits ด้านบน (อ่านจาก item ตรง ๆ ให้ effect ไม่วิ่งซ้ำทุกครั้งที่วาดใหม่)
+    const open = !['closed', 'cancelled'].includes(item.status) && item.visits.some(
+      (v) => v.visit_id === reportVisitId && v.assigned_to === me && v.visit_date <= todayTH() && v.status !== 'cancelled',
+    );
+    if (open) setReportsOpen('add');
+  }, [reportVisitId, item, me]);
 
   const genderAge = item
     ? [GENDER_LABELS[item.patient_gender], item.patient_age != null && `${item.patient_age} ปี`].filter(Boolean).join(' / ')
@@ -262,6 +274,7 @@ export default function MyCaseModal({ caseId, onClose }) {
           readOnly={closed}
           backfillVisits={backfillVisits.length > 0 ? backfillVisits : null}
           startAdding={reportsOpen === 'add'}
+          startVisitId={reportVisitId}
           onClose={() => { setReportsOpen(false); loadHistory(); }}
         />
       )}

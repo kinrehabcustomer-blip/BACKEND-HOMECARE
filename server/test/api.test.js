@@ -5564,6 +5564,59 @@ if (process.env.RUN_DB_TESTS !== '1') {
       assert.equal(reopen.status, 409, 'เปิดนัดที่ยกเลิกกลับมาตอนแพ็กเต็ม = เกินแพ็ก');
     });
 
+    test('เตือนลืมลงรายงาน: 18:00 ของวันนัด · ครั้งเดียว · ไม่ย้อนหลัง · ไม่รวมพาร์ทเนอร์ · ลิงก์เปิดฟอร์มของนัดนั้น (30 พ.ย. 2569)', async () => {
+      const { claimDueReportReminders, claimVisitNotificationOutbox } = await import('../src/notify/visitReminders.js');
+      const c = await call('POST', '/api/cases', { case_type: 'other', client_name: 'Report remind' }, MANAGER);
+      assert.equal(c.status, 201);
+      const id = c.body.case_id;
+      const staff = 'EMP-0003';
+      await sql.run(`UPDATE employees SET line_user_id = 'U-report-remind-test' WHERE employee_id = :s`, { s: staff });
+      const day = (n) => { const d = new Date(Date.now() + 7 * 3600e3); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+      // เมื่อวาน (เลย 18:00 แล้วแน่นอน) ไปจริง 09:00–10:00
+      const visit = (date, extra = {}) => sql.one(
+        `INSERT INTO case_visits (case_id, visit_date, status, assigned_to, checked_in_by, check_in_at, check_out_at, planned_start, planned_end, partner_id)
+         VALUES (:cid, :d, 'done', :e, :e, (:d || ' 09:00+07')::timestamptz, (:d || ' 10:00+07')::timestamptz, '09:00', '10:00', :pid) RETURNING visit_id`,
+        { cid: id, d: date, e: staff, pid: extra.partner_id ?? null });
+      const due = await visit(day(-1));
+      const reported = await visit(day(-1));
+      await sql.run(`INSERT INTO case_reports (case_id, visit_id, report_date, pulse) VALUES (:cid, :v, :d, 80)`, { cid: id, v: reported.visit_id, d: day(-1) });
+      const old = await visit(day(-3)); // เก่ากว่าเมื่อวาน = ไม่เตือนย้อนหลัง
+      const since = '2000-01-01';
+
+      const got = (await claimDueReportReminders({ since })).filter((r) => r.case_id === id);
+      assert.deepEqual(got.map((r) => r.visit_id), [due.visit_id], 'เตือนเฉพาะกะที่ยังไม่มีรายงาน และไม่เก่ากว่าเมื่อวาน');
+      assert.equal(got[0].path, `/my-cases?case=${id}&visit=${due.visit_id}`);
+      assert.match(got[0].staff_message, /ยังไม่ได้ลงรายงาน/);
+      assert.match(got[0].staff_message, /Report remind/);
+      assert.equal((await claimDueReportReminders({ since })).filter((r) => r.case_id === id).length, 0, 'เตือนครั้งเดียวต่อกะ');
+      // วันเปิดใช้ = ไม่เตือนกะก่อนหน้านั้น
+      const before = await visit(day(-1));
+      assert.equal((await claimDueReportReminders({ since: day(0) })).filter((r) => r.visit_id === before.visit_id).length, 0);
+      assert.ok(old.visit_id);
+
+      // คิว LINE: แบบ staff_report_missing ถึงคนที่เช็คอิน · กระดิ่งในแอป report_missing
+      const q = await sql.one(`SELECT channel, recipient_line_user_id, payload FROM visit_notification_outbox
+                                WHERE event_kind = 'report_missing' AND visit_id = :v`, { v: due.visit_id });
+      assert.equal(q.channel, 'staff');
+      assert.equal(q.recipient_line_user_id, 'U-report-remind-test');
+      assert.equal(q.payload.type, 'staff_report_missing');
+      assert.equal(q.payload.data.path, `/my-cases?case=${id}&visit=${due.visit_id}`);
+      assert.ok((await sql.one(`SELECT 1 AS x FROM staff_notifications WHERE kind = 'report_missing' AND visit_id = :v AND employee_id = :s`,
+        { v: due.visit_id, s: staff })));
+      // ลงรายงานระหว่างรอส่ง = ข้าม ไม่ส่งตามไป
+      await sql.run(`INSERT INTO case_reports (case_id, visit_id, report_date, pulse) VALUES (:cid, :v, :d, 80)`, { cid: id, v: due.visit_id, d: day(-1) });
+      const pending = await claimVisitNotificationOutbox(500);
+      assert.ok(!pending.some((p) => p.event_kind === 'report_missing' && p.visit_id === due.visit_id), 'ลงรายงานแล้วไม่ส่ง');
+
+      // กะพาร์ทเนอร์ไม่เตือน (หัวหน้าบริษัทลงรายงานเอง)
+      const p = await sql.one(`INSERT INTO partners (name, rate_per_visit) VALUES ('ร พาร์ทเนอร์', 100) RETURNING partner_id`);
+      const pv = await visit(day(-1), { partner_id: p.partner_id });
+      assert.equal((await claimDueReportReminders({ since })).filter((r) => r.visit_id === pv.visit_id).length, 0);
+
+      // ลิงก์จาก LINE รับ &visit= ได้ (GET /api/auth/line?to=) — ฝั่งหน้าเว็บใช้เกณฑ์เดียวกัน
+      await sql.run(`UPDATE employees SET line_user_id = NULL WHERE employee_id = :s`, { s: staff });
+    });
+
     test('เปลี่ยนคน / แก้แค่เวลาจบ = แจ้งทั้งพนักงานและญาติ (16 พ.ย. 2569)', async () => {
       const { ensureFamilyTable } = await import('../src/lib/family.js');
       const { claimVisitChanges } = await import('../src/notify/visitReminders.js');

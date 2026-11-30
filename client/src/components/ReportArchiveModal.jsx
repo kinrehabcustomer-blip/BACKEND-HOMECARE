@@ -14,7 +14,7 @@ import { caseCode } from '../lib/patientCode.js';
  * ข้างในเป็น CaseReports ตัวเดิมที่ไม่ได้จำกัดจำนวน — ตัวกรองเดือน/ประเภท การแบ่งหน้า
  * และการกางดูรายใบ จึงเป็นชุดเดียวกับที่อื่นทั้งหมด ไม่ต้องเรียนรู้หน้าจอใหม่
  */
-export default function ReportArchiveModal({ caseId, caseInfo, title, heading = 'รายงานอาการผู้รับบริการ', scope, currentEmployeeId, readOnly, patientWide = false, backfillVisits = null, startAdding = false, onClose }) {
+export default function ReportArchiveModal({ caseId, caseInfo, title, heading = 'รายงานอาการผู้รับบริการ', scope, currentEmployeeId, readOnly, patientWide = false, backfillVisits = null, startAdding = false, startVisitId = null, onClose }) {
   const sheetRef = useSheetSwipe(onClose); // จอแคบ: ปัดลงเพื่อปิด
   useScrollLock();
   useEffect(() => {
@@ -46,6 +46,7 @@ export default function ReportArchiveModal({ caseId, caseInfo, title, heading = 
             patientWide={patientWide}
             backfillVisits={backfillVisits}
             startAdding={startAdding}
+            startVisitId={startVisitId}
             allowAdd={false}
           />
         </div>

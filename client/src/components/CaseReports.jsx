@@ -265,6 +265,7 @@ export default function CaseReports({
   backfillVisits = null,   // พนักงาน: กะของตัวเองที่ลงรายงานย้อนหลังได้ — ส่งมา = เปิดปุ่ม "ลงรายงานย้อนหลัง" แม้หน้านี้ readOnly
   patientWide = false,     // พนักงาน: ประวัติการรักษาของผู้รับบริการทั้งหมด (ทุกเคสของคนเดียวกัน ไม่ว่าใครลง)
   startAdding = false,     // เปิดมาพร้อมฟอร์มเลย (กดปุ่ม "ลงรายงานย้อนหลัง" จากหน้าแม่ ไม่ต้องกดซ้ำอีกรอบ)
+  startVisitId = null,     // ลงย้อนหลัง: นัดที่เลือกไว้ให้ก่อน (มาจากเตือนลืมลงรายงาน · 30 พ.ย. 2569) — ไม่อยู่ในรายการ = ใช้ใบแรกตามเดิม
   compact = false,         // หน้าแม่มีหัวข้อพร้อมปุ่ม "ดูทั้งหมด (N)" แล้ว (หน้าเคส) — ไม่ต้องมีบรรทัด "มีรายงาน N ใบ" / ปุ่มดูตารางท้ายรายการซ้ำ
   listHidden = false,      // หน้าแม่พับรายการเก็บไว้ (หน้าเคส · รายงานเกิน 5 ใบ) — ยังต้อง mount ไว้ ฟอร์ม "ลงย้อนหลัง" เปิดจากที่นี่
 }) {
@@ -295,7 +296,9 @@ export default function CaseReports({
   const adding = addingProp ?? addingLocal;
   const setAdding = (v) => { setAddingLocal(v); onAddingChange?.(v); };
   const [editingId, setEditingId] = useState(null);
-  const [backfillVisitId, setBackfillVisitId] = useState(null);
+  const [backfillVisitId, setBackfillVisitId] = useState(
+    () => (startVisitId && backfillVisits?.some((v) => v.visit_id === startVisitId) ? startVisitId : null),
+  );
   const [openId, setOpenId] = useState(null);          // ใบที่กางอยู่ (กางได้ทีละใบ)
   const [busy, setBusy] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);

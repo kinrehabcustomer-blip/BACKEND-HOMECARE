@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { api } from '../api.js';
 import MyCaseModal, { serviceName } from '../components/MyCaseModal.jsx';
 import ErrorBar from '../components/ErrorBar.jsx';
@@ -16,7 +17,18 @@ export default function MyCasesPage() {
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(true);
   // ?case=<รหัส> จากลิงก์แจ้งเตือนแชทเคสใน LINE → เปิดเคสนั้นเลย (24 ต.ค. 2569)
-  const [openId, setOpenId] = useState(() => new URLSearchParams(window.location.search).get('case'));
+  // &visit=<รหัสนัด> จากเตือนลืมลงรายงาน (LINE/กระดิ่ง · 30 พ.ย. 2569) → เปิดฟอร์มรายงานของนัดนั้นให้เลย
+  // อ่านจาก URL ทุกครั้งที่เปลี่ยน — กดกระดิ่งตอนอยู่หน้านี้อยู่แล้วก็ต้องเปิดเคสใหม่ได้
+  const [params, setParams] = useSearchParams();
+  const [openId, setOpenId] = useState(() => params.get('case'));
+  const [openVisit, setOpenVisit] = useState(() => Number(params.get('visit')) || null);
+  useEffect(() => {
+    const c = params.get('case');
+    if (!c) return;
+    setOpenId(c);
+    setOpenVisit(Number(params.get('visit')) || null);
+    setParams({}, { replace: true }); // ล้างออกจาก URL — ปิดเคสแล้วรีเฟรชจะได้ไม่เด้งเปิดซ้ำ
+  }, [params, setParams]);
 
   const load = useCallback(() => {
     setLoading(true);
@@ -88,7 +100,7 @@ export default function MyCasesPage() {
         </>
       )}
 
-      {openId && <MyCaseModal caseId={openId} onClose={() => setOpenId(null)} />}
+      {openId && <MyCaseModal caseId={openId} reportVisitId={openVisit} onClose={() => { setOpenId(null); setOpenVisit(null); }} />}
     </PageRefresh>
   );
 }

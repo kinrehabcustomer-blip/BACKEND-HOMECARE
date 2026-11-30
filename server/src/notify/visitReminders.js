@@ -1,7 +1,7 @@
 import { sql } from '../db/index.js';
 import { ensureFamilyTable } from '../lib/family.js';
 import { ensureCustomerLineColumns } from '../lib/customerLine.js';
-import { ensureStaffInbox, inboxVisitChange } from './staffInbox.js';
+import { ensureStaffInbox, inboxVisitChange, inboxReportMissing } from './staffInbox.js';
 
 /**
  * เตือนนัดทาง LINE @kinjobs ให้พนักงานที่ถูกลงกะ (ดร.ธงชัย 26 ต.ค. 2569)
@@ -16,7 +16,8 @@ import { ensureStaffInbox, inboxVisitChange } from './staffInbox.js';
 let ready = null;
 export const ensureVisitReminderColumns = () =>
   // remind_family_3h_at = ญาติรอบ 3 ชม. ก่อนนัด (เข้าคิว case_event_outbox ดู notify/caseEvents.js)
-  (ready ??= ['remind_day_at TEXT', 'remind_3h_at TEXT', 'remind_family_at TEXT', 'remind_family_3h_at TEXT']
+  // remind_report_at = เตือนลืมลงรายงานแล้ว (claimDueReportReminders · 30 พ.ย. 2569) — เตือนครั้งเดียวต่อกะ
+  (ready ??= ['remind_day_at TEXT', 'remind_3h_at TEXT', 'remind_family_at TEXT', 'remind_family_3h_at TEXT', 'remind_report_at TEXT']
     .reduce((p, col) => p.then(() => sql.run(`ALTER TABLE case_visits ADD COLUMN IF NOT EXISTS ${col}`)), Promise.resolve())
     .catch((err) => {
       ready = null;
@@ -89,6 +90,13 @@ export async function claimVisitNotificationOutbox(limit = 120) {
  */
 export const SKIPPED_PREFIX = 'ข้าม:';
 async function skipStaleReminders() {
+  await sql.run(
+    `UPDATE visit_notification_outbox o
+        SET attempts = 99, claimed_at = now(), error = '${SKIPPED_PREFIX} ลงรายงานแล้ว/กะถูกยกเลิก'
+      WHERE o.sent_at IS NULL AND o.attempts < 5 AND o.event_kind = 'report_missing'
+        AND (EXISTS (SELECT 1 FROM case_reports r WHERE r.visit_id = o.visit_id)
+             OR NOT EXISTS (SELECT 1 FROM case_visits v WHERE v.visit_id = o.visit_id AND v.status <> 'cancelled'))`,
+  );
   await sql.run(
     `UPDATE visit_notification_outbox o
         SET attempts = 99, claimed_at = now(), error = '${SKIPPED_PREFIX} นัดเปลี่ยน/ยกเลิก/ลบ/เช็คอิน หรือเลยเวลานัดแล้ว'
@@ -235,6 +243,102 @@ export async function claimDueVisitReminders() {
         payload: { type: 'staff_reminder', data: item },
       });
     }
+  }
+  return out;
+}
+
+/**
+ * เตือนพนักงานที่ลืมลงรายงาน (ผู้ใช้ขอ 30 พ.ย. 2569) — LINE @kinjobs + กระดิ่งในแอป
+ *   ไปจริงแล้ว (เช็คอิน+เช็คเอาท์) แต่ยังไม่มีรายงานของกะนั้น → เตือน 18:00 ของวันนัด
+ *   กะที่เช็คเอาท์หลัง 18:00 (กะเย็น/กะดึก) รอให้ครบ 1 ชม. หลังเช็คเอาท์ก่อน ไม่เตือนทันทีที่กดออก
+ *   เตือนครั้งเดียวต่อกะ (remind_report_at) · ทั้งกายภาพและ Homecare · ไม่รวมกะพาร์ทเนอร์ (หัวหน้าบริษัทลงรายงานเอง)
+ *   ไม่เตือนย้อนหลัง: เฉพาะกะตั้งแต่วันเปิดใช้ และไม่เก่ากว่าเมื่อวาน (cron ล่มทั้งวันก็ไม่ไล่เตือนของเก่า)
+ *   เคสที่ปิด/ยกเลิกแล้วลงรายงานย้อนหลังไม่ได้ จึงไม่เตือน · คนที่ลาออก/พักงาน/พนักงานพาร์ทเนอร์ไม่เตือน
+ * ผู้รับ = คนที่เช็คอินจริง (checked_in_by) · ยังไม่ผูก LINE ก็ได้กระดิ่งในแอป
+ * ปุ่มใน LINE พาไป data.path = หน้าเคสของฉันที่เปิดฟอร์มรายงานของนัดครั้งนั้นให้เลย (ผ่าน GET /api/auth/line?to=)
+ */
+export const REPORT_REMINDER_SINCE = '2026-11-30';
+const REPORT_DUE_AT = `GREATEST(((v.visit_date || ' 18:00')::timestamp AT TIME ZONE 'Asia/Bangkok'), v.check_out_at + interval '1 hour')`;
+
+/** ข้อความสำเร็จรูปถึงพนักงาน — ฝั่ง chat ใช้ data.staff_message ได้ตรง ๆ (data.staff_title = หัวข้อสั้น) */
+export function reportMissingText(r) {
+  const slot = `${dayTH(r.visit_date)}${r.planned_start ? ` ${r.planned_start}${r.planned_end ? `–${r.planned_end}` : ''} น.` : ''}`;
+  return {
+    title: 'ยังไม่ได้ลงรายงาน',
+    message: [`📝 ยังไม่ได้ลงรายงานค่ะ`, `ผู้รับบริการ: ${r.client_name}`, `นัด: ${slot}${r.visit_no ? ` (ครั้งที่ ${r.visit_no})` : ''}`,
+      '', 'กดปุ่ม "ลงรายงาน" เพื่อกรอกรายงานของครั้งนี้ได้เลยค่ะ 🙏'].join('\n'),
+  };
+}
+
+/* since = วันแรกที่เตือน (ตั้งต้น = วันเปิดใช้) — เทสต์ส่งวันเก่ากว่าได้ ไม่ผูกกับวันที่รันเทสต์ */
+export async function claimDueReportReminders({ since = REPORT_REMINDER_SINCE } = {}) {
+  await ensureVisitReminderColumns();
+  await ensureVisitNotificationOutbox();
+  await ensureStaffInbox();
+  const ids = (
+    await sql.all(
+      `UPDATE case_visits v
+          SET remind_report_at = ${NOW_TEXT}
+         FROM cases c, employees e
+        WHERE c.case_id = v.case_id AND e.employee_id = v.checked_in_by
+          AND v.remind_report_at IS NULL AND v.partner_id IS NULL AND v.status <> 'cancelled'
+          AND v.check_in_at IS NOT NULL AND v.check_out_at IS NOT NULL
+          AND c.status IN ('unassigned', 'assigned', 'in_progress')
+          AND e.partner_id IS NULL AND e.status NOT IN ('resigned', 'suspended')
+          AND v.visit_date >= :since
+          AND v.visit_date >= to_char((now() AT TIME ZONE 'Asia/Bangkok') - interval '1 day', 'YYYY-MM-DD')
+          AND now() >= ${REPORT_DUE_AT}
+          AND NOT EXISTS (SELECT 1 FROM case_reports r WHERE r.visit_id = v.visit_id)
+        RETURNING v.visit_id`,
+      { since },
+    )
+  ).map((r) => r.visit_id);
+  if (!ids.length) return [];
+  try {
+    return await queueReportReminders(ids);
+  } catch (err) {
+    // เข้าคิวพังกลางทาง = คืนตรา รอบหน้าหยิบใหม่ (dedupe_key กันแถวซ้ำอยู่แล้ว) — แบบเดียวกับญาติรอบ 3 ชม.
+    await sql.run('UPDATE case_visits SET remind_report_at = NULL WHERE visit_id = ANY(:ids::int[])', { ids }).catch(() => {});
+    throw err;
+  }
+}
+
+async function queueReportReminders(ids) {
+  const rows = await sql.all(
+    `SELECT v.visit_id, v.case_id, v.visit_date, v.planned_start, v.planned_end, c.client_name, c.service_kind,
+            to_char(v.check_in_at AT TIME ZONE 'Asia/Bangkok', 'HH24:MI') AS check_in_time,
+            to_char(v.check_out_at AT TIME ZONE 'Asia/Bangkok', 'HH24:MI') AS check_out_time,
+            -- ครั้งที่ = เกณฑ์เดียวกับหัวรายงาน (cases/repo.js REPORT_VISIT_NO): นับเฉพาะนัดที่ไปจริง + ใช้ไปก่อนเข้าระบบ
+            (SELECT COUNT(*) FROM case_visits o
+              WHERE o.case_id = v.case_id AND o.status <> 'cancelled' AND (o.check_in_at IS NOT NULL OR o.visit_id = v.visit_id)
+                AND (o.visit_date, COALESCE(o.planned_start, ''), o.visit_id) <= (v.visit_date, COALESCE(v.planned_start, ''), v.visit_id))::int
+              + CASE WHEN c.physio_package_id IS NOT NULL THEN COALESCE((to_jsonb(c) ->> 'carried_used')::int, 0) ELSE 0 END AS visit_no,
+            e.employee_id, e.line_user_id, COALESCE(NULLIF(e.nickname, ''), e.first_name) AS employee_name
+     FROM case_visits v
+     JOIN cases c ON c.case_id = v.case_id
+     JOIN employees e ON e.employee_id = v.checked_in_by
+     WHERE v.visit_id = ANY(:ids::int[])`,
+    { ids },
+  );
+  const out = [];
+  for (const r of rows) {
+    const text = reportMissingText(r);
+    const data = {
+      ...r, line_user_id: undefined,
+      // หน้าเคสของฉัน + เปิดฟอร์มรายงานของนัดนี้ — ปุ่ม LINE ใช้เป็น ?to= ของ GET /api/auth/line (เข้าระบบอัตโนมัติ)
+      path: `/my-cases?case=${encodeURIComponent(r.case_id)}&visit=${r.visit_id}`,
+      staff_title: text.title,
+      staff_message: text.message,
+    };
+    out.push(data);
+    // กระดิ่งในแอป — ทุกคน (ไม่ผูก LINE ก็เห็น) · พังก็ไม่ขวาง LINE
+    await inboxReportMissing(r).catch((err) => console.error('[staff-inbox] report-missing:', err?.message ?? err));
+    if (!r.line_user_id) continue;
+    await queueVisitNotification({
+      key: `report-missing:${r.visit_id}:${r.line_user_id}`,
+      channel: 'staff', recipient: r.line_user_id, eventKind: 'report_missing', visitId: r.visit_id,
+      payload: { type: 'staff_report_missing', data, recipient: { employee_id: r.employee_id, name: r.employee_name, line_user_id: r.line_user_id } },
+    });
   }
   return out;
 }

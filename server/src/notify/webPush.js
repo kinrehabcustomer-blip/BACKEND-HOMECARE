@@ -104,6 +104,7 @@ export function describe(n) {
   const who = p.client ?? 'ผู้รับบริการ';
   const today = todayTh();
   const url = n.kind === 'partner_job' ? '/partner'
+    : n.kind === 'report_missing' ? `/my-cases?case=${encodeURIComponent(n.case_id ?? '')}&visit=${n.visit_id ?? ''}`
     : p.date === today && !['visit_cancelled', 'visit_removed'].includes(n.kind) ? '/my-today' : '/my-calendar';
   const msg = (() => {
     switch (n.kind) {
@@ -122,6 +123,8 @@ export function describe(n) {
         return { title: 'พรุ่งนี้มีกะ', body: `${who} · ${whenText(p.date, p.start)}` };
       case 'remind_3h':
         return { title: 'ใกล้ถึงเวลากะ', body: `${who} · เริ่ม ${p.start} น.` };
+      case 'report_missing': // ลืมลงรายงาน — กดแล้วเปิดฟอร์มรายงานของนัดนั้น (30 พ.ย. 2569)
+        return { title: 'ยังไม่ได้ลงรายงาน', body: `${who} · ${whenText(p.date, p.start)} — แตะเพื่อลงรายงาน` };
       case 'partner_job': // หัวหน้าพาร์ทเนอร์ — งานใหม่จาก KIN รอเลือกคน
         return p.total > 1
           ? { title: `งานใหม่จาก KIN ${p.total} งาน`, body: `${who} · ${dayText(p.date)} ถึง ${dayText(p.last_date)} — เลือกคนที่จะไป` }
