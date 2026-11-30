@@ -468,7 +468,8 @@ export const PHYSIO_SECTIONS = [
       { key: 'physical_exam', label: 'Objective - ผลการตรวจประเมิน', type: 'text', rows: 3 },
       { key: 'diagnosis', label: 'Diagnosis - การวินิจฉัย', type: 'text', rows: 3 },
       { key: 'intervention', label: 'Intervention - การบำบัดและฟื้นฟูที่ให้บริการ', type: 'text', rows: 3 },
-      { key: 'assessment', label: 'Assessment - สรุปผล', type: 'text', rows: 3 },
+      // หัวข้อเปลี่ยนเป็น Goal (ผู้ใช้ขอ 30 พ.ย. 2569) — ยังเก็บคอลัมน์ assessment เดิม ใบเก่าขึ้นใต้หัวข้อใหม่
+      { key: 'assessment', label: 'Goal - เป้าหมาย', type: 'text', rows: 3 },
       { key: 'treatment_plan', label: 'Plan - แผนการบำบัดและฟื้นฟู', type: 'text', rows: 3 },
     ],
   },
