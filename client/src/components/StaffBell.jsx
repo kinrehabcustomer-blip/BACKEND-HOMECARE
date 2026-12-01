@@ -39,6 +39,8 @@ function describe(n) {
       return { icon: 'bell', title: 'ใกล้ถึงเวลากะ', body: `${who} · เริ่ม ${p.start} น.` };
     case 'report_missing': // ลืมลงรายงาน — แตะแล้วเปิดฟอร์มรายงานของนัดนั้น (30 พ.ย. 2569)
       return { icon: 'alert', title: 'ยังไม่ได้ลงรายงาน', body: `${who} · ${whenText(p.date, p.start)} — แตะเพื่อลงรายงาน`, urgent: true };
+    case 'proposal_rejected': // เวลาที่เสนอไม่ได้รับอนุมัติ (30 พ.ย. 2569) — แตะแล้วเปิดเคส (เสนอใหม่ได้ที่นั่น)
+      return { icon: 'close', title: 'เวลาที่เสนอไม่ได้รับอนุมัติ', body: `${who} · ${whenText(p.date, p.start)}${p.reason ? ` · ${p.reason}` : ''}`, urgent: true };
     case 'partner_job': // หัวหน้าพาร์ทเนอร์ — KIN ส่งงานมา รอเลือกคน (21 พ.ย. 2569)
       return p.total > 1
         ? { icon: 'calendar', title: `งานใหม่จาก KIN ${p.total} งาน`, body: `${who} · ${dayText(p.date)} ถึง ${dayText(p.last_date)} — เลือกคนที่จะไป`, urgent: true }
@@ -51,6 +53,7 @@ function describe(n) {
 /** กดแจ้งเตือนแล้วไปไหน — กะวันนี้ไปหน้างานวันนี้ (เช็คอินได้เลย) ที่เหลือไปตารางงาน */
 const targetOf = (n) => (n.kind === 'partner_job' ? '/partner'
   : n.kind === 'report_missing' ? `/my-cases?case=${encodeURIComponent(n.case_id ?? '')}&visit=${n.visit_id ?? ''}`
+  : n.kind === 'proposal_rejected' ? `/my-cases?case=${encodeURIComponent(n.case_id ?? '')}`
   : n.payload?.date === todayTH() && !['visit_cancelled', 'visit_removed'].includes(n.kind) ? '/my-today' : '/my-calendar');
 
 function agoText(at) {

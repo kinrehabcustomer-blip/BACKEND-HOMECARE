@@ -4,6 +4,7 @@ import * as payroll from '../payroll/repo.js';
 import { can } from '../lib/auth.js';
 import { todayTH, unstaffedToday } from './repo.js';
 import { attentionCount as partnerAttentionCount } from '../partners/repo.js';
+import { pendingCount as proposalCount } from '../cases/proposals.js';
 
 /**
  * ของค้างทั้งระบบสำหรับกระดิ่งแจ้งเตือนบนแถบเมนู
@@ -30,7 +31,8 @@ export const ALERT_KEYS = {
   // partner_attention = กะที่ส่งให้พาร์ทเนอร์แล้วยังไม่มีคน (ใกล้นัด 24 ชม.) หรือพาร์ทเนอร์ปฏิเสธ (partners/repo.js)
   attendance: ['exceptions', 'unstaffed_today', 'partner_attention'],
   payroll: ['unreleased', 'unbatched', 'draft_runs'],
-  cases: ['unassigned', 'overdue_close', 'ending_soon', 'no_staff_pay', 'closed_no_invoice'],
+  // visit_proposals = เวลาที่นักกายภาพเสนอ รออนุมัติ (cases/proposals.js · 30 พ.ย. 2569)
+  cases: ['unassigned', 'overdue_close', 'ending_soon', 'no_staff_pay', 'closed_no_invoice', 'visit_proposals'],
   invoices: ['overdue', 'draft_stale', 'data_stale'],
 };
 
@@ -56,18 +58,19 @@ export async function collectAlerts(user) {
   const wantsBilling = can(position, 'billing');
   const wantsPayroll = can(position, 'money');
 
-  const [caseCounts, invoiceCounts, payrollCounts, exceptions, unstaffed, partnerAttention] = await Promise.all([
+  const [caseCounts, invoiceCounts, payrollCounts, exceptions, unstaffed, partnerAttention, proposals] = await Promise.all([
     wantsOffice ? cases.alertCounts() : null,
     wantsBilling ? invoices.alertCounts() : null,
     wantsPayroll ? today().then((t) => payroll.alertCounts(t)) : null,
     wantsOffice ? cases.attendanceExceptions() : null,
     wantsOffice ? today().then((t) => unstaffedToday({ today: t })) : null,
     wantsOffice ? partnerAttentionCount().catch(() => 0) : null,
+    wantsOffice ? proposalCount().catch(() => 0) : null,
   ]);
 
   const groups = {};
   if (wantsOffice) {
-    groups.cases = pick('cases', caseCounts);
+    groups.cases = pick('cases', { ...caseCounts, visit_proposals: proposals });
     groups.attendance = pick('attendance', {
       exceptions: exceptions.length,
       unstaffed_today: unstaffed.length,

@@ -343,6 +343,11 @@ export const api = {
   postMyFamilyMessage: (id, body) => request(`/my/cases/${id}/family-messages`, { method: 'POST', body }),
   myFamilyPhotoUrl: (id, mid) => `/api/my/cases/${id}/family-messages/${mid}/photo`,
   myCalendar: ({ year, month }) => request(`/my/calendar?${new URLSearchParams({ year, month })}`),
+  // เสนอเวลาที่สะดวก (นักกายภาพ · 30 พ.ย. 2569) — { case_id } หรือ { month: 'YYYY-MM' }
+  myProposals: (params = {}) => request(`/my/proposals?${new URLSearchParams(params)}`),
+  myProposalCases: () => request('/my/proposal-cases'),
+  proposeTimes: (caseId, body) => request(`/my/cases/${caseId}/proposals`, { method: 'POST', body }),
+  withdrawProposal: (id) => request(`/my/proposals/${id}`, { method: 'DELETE' }),
 
   // ตารางงาน + เช็คอิน/เอาท์
   myToday: () => request('/my/today'),
@@ -663,6 +668,10 @@ export const api = {
   addVisit: (id, body) => request(`/cases/${id}/visits`, { method: 'POST', body }),
   /** ลงกะหลายวันในครั้งเดียว — ส่ง { dates: [...] } หรือ { from, to, weekdays } · คืนรูปแบบเดียวกับ addVisit */
   addVisits: (id, body) => request(`/cases/${id}/visits/bulk`, { method: 'POST', body }),
+  /** เวลาที่นักกายภาพเสนอ รออนุมัติ — ทั้งระบบ (ไม่ส่ง id) หรือของเคสเดียว · ยืนยัน = ลงนัดทันที (คืนแบบ addVisits) */
+  pendingProposals: (caseId) => request(caseId ? `/cases/${caseId}/proposals` : '/cases/proposals/pending'),
+  approveProposal: (caseId, pid) => request(`/cases/${caseId}/proposals/${pid}/approve`, { method: 'POST' }),
+  rejectProposal: (caseId, pid, reason) => request(`/cases/${caseId}/proposals/${pid}/reject`, { method: 'POST', body: { reason } }),
   /** ตรวจก่อนบันทึกว่าวันที่เลือกไว้ชนกับงานอื่นไหม — คืน { conflicts, duplicates } (ไม่บันทึกอะไร) */
   previewVisits: (id, body) => request(`/cases/${id}/visits/preview`, { method: 'POST', body }),
   /** ลบกะของวันที่ระบุ — คืน { visits, deleted, kept } (kept = กะที่เช็คอินแล้ว จึงไม่ลบให้) */

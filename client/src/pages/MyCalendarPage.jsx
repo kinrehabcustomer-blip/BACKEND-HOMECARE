@@ -2,11 +2,14 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '../api.js';
 import MyCaseModal from '../components/MyCaseModal.jsx';
 import ErrorBar from '../components/ErrorBar.jsx';
+import LineIcon from '../components/LineIcon.jsx';
 import PageRefresh from '../components/PageRefresh.jsx';
 import { SERVICE_KIND_LABELS, serviceKindOf, VISIT_STATE_LABELS, MONTH_LABELS, toBuddhistYear } from '../labels.js';
 import { CAL_STATES, dayLabel, timeRange } from '../lib/calendarUi.js';
 import { caseCode } from '../lib/patientCode.js';
 import MobileCalendar, { useNarrow } from '../components/MobileCalendar.jsx';
+import { ProposeDialog, canProposeTimes } from '../components/Proposals.jsx';
+import { useAuth } from '../auth.jsx';
 
 const WEEKDAYS = ['อา', 'จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส'];
 
@@ -29,6 +32,10 @@ export default function MyCalendarPage() {
   const [openId, setOpenId] = useState(null);
   const [selected, setSelected] = useState(todayISO); // วันที่เลือกบนมือถือ — รายการงานเริ่มจากวันนี้
   const narrow = useNarrow();
+  /* นักกายภาพเสนอเวลาที่สะดวก (30 พ.ย. 2569) — ข้อเสนอที่รออนุมัติขึ้นในตารางเป็นชิปเส้นประ แตะแล้วเปิดเคส (ถอนได้ที่นั่น) */
+  const proposer = canProposeTimes(useAuth()?.user);
+  const [proposals, setProposals] = useState([]);
+  const [proposeCases, setProposeCases] = useState(null); // เปิดฟอร์มเสนอเวลา = รายชื่อเคสที่เสนอได้ (null = ปิด)
 
   const mm = String(month).padStart(2, '0');
   const today = todayISO();
@@ -37,6 +44,11 @@ export default function MyCalendarPage() {
     // ปุ่มรีเฟรชส่ง event ของการคลิกมาเป็นอาร์กิวเมนต์แรก — ใช้เฉพาะตอนที่เป็นฟังก์ชันจริง
     const isStale = typeof staleCheck === 'function' ? staleCheck : () => false;
     setLoading(true);
+    if (proposer) {
+      api.myProposals({ month: `${year}-${mm}` })
+        .then((rows) => !isStale() && setProposals(rows.filter((p) => p.status === 'pending')))
+        .catch(() => {});
+    }
     return api
       .myCalendar({ year: String(year), month: mm })
       .then((data) => {
@@ -46,7 +58,7 @@ export default function MyCalendarPage() {
       })
       .catch((e) => !isStale() && setError(e.message))
       .finally(() => !isStale() && setLoading(false));
-  }, [year, mm]);
+  }, [year, mm, proposer]);
 
   /* ธง cancelled: สลับเดือนไปมาเร็วๆ คำตอบของเดือนเก่าที่มาถึงทีหลังต้องถูกทิ้ง
      ไม่งั้นปฏิทินจะขึ้นงานของอีกเดือนหนึ่งใต้หัวข้อเดือนที่เลือกอยู่ */
@@ -79,12 +91,21 @@ export default function MyCalendarPage() {
 
   const byDay = useMemo(() => {
     const map = new Map();
-    for (const c of cases ?? []) {
+    const pending = proposals.map((p) => ({
+      ...p, visit_id: `p${p.proposal_id}`, state: 'proposal', state_label: 'รออนุมัติ', isProposal: true,
+    }));
+    for (const c of [...(cases ?? []), ...pending]) {
       if (!map.has(c.visit_date)) map.set(c.visit_date, []);
       map.get(c.visit_date).push(c);
     }
+    for (const list of map.values()) list.sort((a, b) => (a.planned_start ?? '').localeCompare(b.planned_start ?? ''));
     return map;
-  }, [cases]);
+  }, [cases, proposals]);
+
+  const openPropose = () => {
+    // รอรายชื่อเคสก่อนค่อยเปิดฟอร์ม — เคสเดียวจะถูกเลือกไว้ให้เลย
+    api.myProposalCases().then(setProposeCases).catch((e) => setError(e.message));
+  };
 
   return (
     <PageRefresh onRefresh={load} busy={loading}>
@@ -97,24 +118,36 @@ export default function MyCalendarPage() {
               : 'กดที่งานเพื่อดูรายละเอียดเคส'}
           </p>
         </div>
-        {/* ปุ่มเลื่อนเดือน — เฉพาะจอกว้าง · มือถือปัดตารางซ้าย/ขวาแทน (ผู้ใช้ขอ 10 พ.ย. 2569 เหมือนหน้า admin) */}
-        {!narrow && (
-          <div className="actions cal-nav">
-            <button className="btn" onClick={() => shiftMonth(-1)} aria-label="เดือนก่อนหน้า">←</button>
-            <button className="btn" onClick={goToday}>วันนี้</button>
-            <button className="btn" onClick={() => shiftMonth(1)} aria-label="เดือนถัดไป">→</button>
-          </div>
-        )}
       </header>
 
       {/* error เป็นแถบเหนือปฏิทิน ไม่ทับทั้งหน้า — ปุ่มเลื่อนเดือนต้องยังกดได้
           และเดือนที่โหลดมาได้แล้วต้องยังอ่านต่อได้ ถึงเดือนถัดไปจะโหลดไม่สำเร็จ */}
       <ErrorBar message={error} onRetry={load} busy={loading} />
 
-      <h2 className="cal-title">
-        {MONTH_LABELS[mm]} {toBuddhistYear(year)}
-        {loading && <span className="muted"> · กำลังโหลด…</span>}
-      </h2>
+      {/* แถวเดียว: ชื่อเดือน (ซ้าย) · ปุ่มเลื่อนเดือน + "เสนอเวลาที่สะดวก" (ขวา) — จัดใหม่ตามที่ผู้ใช้ขอ 1 ธ.ค. 2569
+          ปุ่มเลื่อนเดือนเฉพาะจอกว้าง · มือถือปัดตารางซ้าย/ขวาแทน (ผู้ใช้ขอ 10 พ.ย. 2569) */}
+      <div className="fp-cal-titlebar">
+        <h2 className="cal-title">
+          {MONTH_LABELS[mm]} {toBuddhistYear(year)}
+          {loading && <span className="muted"> · กำลังโหลด…</span>}
+        </h2>
+        {!narrow && (
+          <div className="cal-month-nav" role="group" aria-label="เลื่อนเดือน">
+            <button type="button" onClick={() => shiftMonth(-1)} aria-label="เดือนก่อนหน้า">
+              <LineIcon name="chevron-left" className="text-ico" />
+            </button>
+            <button type="button" onClick={goToday}>วันนี้</button>
+            <button type="button" onClick={() => shiftMonth(1)} aria-label="เดือนถัดไป">
+              <LineIcon name="chevron-right" className="text-ico" />
+            </button>
+          </div>
+        )}
+        {proposer && (
+          <button className="btn primary fp-propose-btn" onClick={openPropose}>
+            + เสนอเวลา<span className="fp-propose-long">ที่สะดวก</span>
+          </button>
+        )}
+      </div>
 
       {/* คำอธิบายสี — ชิปมี 5 สีตามสถานะกะ ฝั่ง admin มีบรรทัดนี้มาตั้งแต่แรก แต่ฝั่งพนักงานไม่มี
           ทั้งที่เป็นฝั่งที่ต้องอ่านสีของตัวเองว่า "กะนี้ยังไม่ได้เช็คอิน" หรือ "กะนี้ขาดงานไปแล้ว" */}
@@ -125,6 +158,12 @@ export default function MyCalendarPage() {
             {VISIT_STATE_LABELS[st]}
           </span>
         ))}
+        {proposer && (
+          <span className="cal-legend-item">
+            <i className="cal-swatch visit-proposal" aria-hidden="true" />
+            เวลาที่เสนอ (รออนุมัติ)
+          </span>
+        )}
       </div>
 
       {cases?.length === 0 && <p className="notice">คุณไม่มีงานในเดือนนี้</p>}
@@ -141,13 +180,14 @@ export default function MyCalendarPage() {
           itemText={(c) => ({
             title: c.client_name,
             /* สถานะกะโชว์เป็นป้ายท้ายแถวของ MobileCalendar แล้ว (ดีไซน์ v2) — ไม่ต่อท้ายใน sub ซ้ำ */
-            sub: [caseCode(c.case_id), SERVICE_KIND_LABELS[serviceKindOf(c)]].filter(Boolean).join(' · '),
+            sub: [caseCode(c.case_id), c.isProposal ? 'เวลาที่เสนอ' : SERVICE_KIND_LABELS[serviceKindOf(c)]].filter(Boolean).join(' · '),
           })}
           onOpen={(c) => setOpenId(c.case_id)}
         />
       ) : (
-      <div className="table-wrap">
-        <div className="cal-grid">
+      <div className="table-wrap fp-cal-wrap">
+        {/* --cal-rows = จำนวนสัปดาห์ของเดือน — จอคอมแบ่งความสูงที่เหลือของจอเท่า ๆ กัน (ยืดเต็มพื้นที่ · ผู้ใช้ขอ 1 ธ.ค. 2569) */}
+        <div className="cal-grid" style={{ '--cal-rows': Math.ceil((leading + daysInMonth) / 7) }}>
           {WEEKDAYS.map((w) => (
             <div key={w} className="cal-head">{w}</div>
           ))}
@@ -184,9 +224,9 @@ export default function MyCalendarPage() {
                       title={[
                         timeRange(c),
                         caseCode(c.case_id),
-                        SERVICE_KIND_LABELS[serviceKindOf(c)],
+                        !c.isProposal && SERVICE_KIND_LABELS[serviceKindOf(c)],
                         c.client_name,
-                        VISIT_STATE_LABELS[c.state],
+                        c.state_label ?? VISIT_STATE_LABELS[c.state],
                       ].filter(Boolean).join(' · ')}
                     >
                       {/* เวลานัดมาก่อนชื่อ — คำถามแรกของคนที่เปิดตารางงานตัวเองคือ "วันนั้นต้องไปกี่โมง"
@@ -194,10 +234,10 @@ export default function MyCalendarPage() {
                       {timeRange(c) && <span className="cal-chip-time">{timeRange(c)}</span>}
                       {c.client_name}
                       <span className="cal-chip-sub">
-                        {SERVICE_KIND_LABELS[serviceKindOf(c)]}
+                        {c.isProposal ? 'เวลาที่เสนอ' : SERVICE_KIND_LABELS[serviceKindOf(c)]}
                         {/* สถานะเป็นคำ ไม่ใช่แค่สี — ขึ้นเฉพาะโหมดรายการบนมือถือที่ชิปมีที่พอ
                             (ในตารางบนจอกว้าง ชิปสูงสองบรรทัดอยู่แล้ว เพิ่มอีกคำจะล้นช่อง) */}
-                        <span className="cal-chip-state"> · {VISIT_STATE_LABELS[c.state]}</span>
+                        <span className="cal-chip-state"> · {c.state_label ?? VISIT_STATE_LABELS[c.state]}</span>
                       </span>
                     </button>
                   ))}
@@ -216,7 +256,15 @@ export default function MyCalendarPage() {
         งานแสดงตาม<strong>วันนัดที่ลงไว้</strong>ในเคส — ถ้าวันไหนควรมีงานแต่ไม่ขึ้น แจ้งผู้จัดการให้ลงวันนัดให้
       </p>
 
-      {openId && <MyCaseModal caseId={openId} onClose={() => setOpenId(null)} />}
+      {openId && <MyCaseModal caseId={openId} onClose={() => { setOpenId(null); if (proposer) load(); }} />}
+      {proposeCases && (
+        <ProposeDialog
+          cases={proposeCases}
+          date={narrow && selected >= today ? selected : null}
+          onClose={() => setProposeCases(null)}
+          onSaved={() => load()}
+        />
+      )}
     </PageRefresh>
   );
 }

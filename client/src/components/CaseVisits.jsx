@@ -16,6 +16,7 @@ import MoveVisitDialog from './MoveVisitDialog.jsx';
 import ChangeVisitPersonDialog from './ChangeVisitPersonDialog.jsx';
 import PartnerLogo from './PartnerLogo.jsx';
 import PackSummary from './PackSummary.jsx';
+import { CaseProposals } from './Proposals.jsx';
 
 const WEEKDAYS = ['อา', 'จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส'];
 
@@ -630,6 +631,17 @@ export default function CaseVisits({ caseId, caseItem = null, target = null, rea
     <>
       {/* ดีไซน์ v2 (จอกว้าง): สองคอลัมน์ — ซ้าย สรุปแพ็ก + ปฏิทิน + เลือกเร็ว · ขวา แถบร่าง (เมื่อเลือกวัน) + รายการนัด
           จอแคบเรียงลงคอลัมน์เดียวตามลำดับเดิม · wrapper จัดวางอย่างเดียว ไม่มีผลกับการทำงาน */}
+      {/* เวลาที่นักกายภาพของเคสนี้เสนอ รออนุมัติ (30 พ.ย. 2569) — การ์ดเต็มความกว้างเหนือสองคอลัมน์ (จัดใหม่ 1 ธ.ค. 2569)
+          ยืนยัน = ลงนัดให้คนนั้นทันที · ไม่มีรายการ = ไม่แสดง */}
+      {!readOnly && (
+        <CaseProposals
+          caseId={caseId}
+          onApproved={(res) => {
+            if (res?.visits) setVisits(res.visits);
+            api.physioQuota(caseId).then(setQuota).catch(() => {});
+          }}
+        />
+      )}
       <div className="cv-layout">
       <div className="cv-main">
       {/* สรุปแพ็ก/ตาราง (ผู้ใช้ขอ 16 พ.ย. 2569) — เหลือแค่ "ใช้ไปแล้ว X / ทั้งหมด N" + แถบเดียว + วันหมดอายุ

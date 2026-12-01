@@ -43,6 +43,8 @@ import { resolveMapLink } from '../lib/maplink.js';
 import { can, canSeeStaffPay, requirePermission } from '../lib/auth.js';
 import { FRONT_POSITIONS } from '../employees/schema.js';
 import * as partners from '../partners/repo.js';
+import * as proposals from './proposals.js';
+import * as inbox from '../notify/staffInbox.js';
 import { ApiError, asyncRoute, notFound } from '../lib/errors.js';
 import { ensureFamilyTable } from '../lib/family.js';
 import { reasonText, resolveReason } from '../categories/repo.js';
@@ -122,6 +124,12 @@ casesRouter.param('id', (req, res, next, id) => {
 casesRouter.get('/meta', (req, res) => {
   res.json({ case_types: CASE_TYPES, statuses: CASE_STATUSES });
 });
+
+/** เวลาที่นักกายภาพเสนอ รออนุมัติ ทั้งระบบ (cases/proposals.js · 30 พ.ย. 2569) — หน้าตารางงาน · ต้องอยู่เหนือ '/:id' */
+casesRouter.get(
+  '/proposals/pending',
+  asyncRoute(async (req, res) => res.json(await proposals.listPending())),
+);
 
 casesRouter.get(
   '/summary',
@@ -1006,6 +1014,47 @@ casesRouter.post(
     const result = await repo.addVisits(req.params.id, input.dates, input);
     await notifySafely('visits-bulk', () => caseEvents.onVisitsAdded(req.params.id, before, result));
     res.status(201).json(result);
+  }),
+);
+
+/**
+ * เวลาที่นักกายภาพของเคสนี้เสนอ (cases/proposals.js · 30 พ.ย. 2569)
+ *   GET  /:id/proposals                     รออนุมัติของเคสนี้
+ *   POST /:id/proposals/:pid/approve        ยืนยัน = ลงนัดให้นักกายภาพคนนั้นทันที (นับแพ็ก + แจ้งเตือนนัดตามปกติ)
+ *   POST /:id/proposals/:pid/reject         { reason? } ไม่อนุมัติ — แจ้งนักกายภาพในกระดิ่ง
+ */
+casesRouter.get(
+  '/:id/proposals',
+  asyncRoute(async (req, res) => res.json(await proposals.listPending({ caseId: req.params.id }))),
+);
+
+const proposalIdOf = (req) => {
+  const id = Number(req.params.pid);
+  if (!Number.isInteger(id) || id <= 0) throw notFound('ไม่พบข้อเสนอนี้');
+  return id;
+};
+
+casesRouter.post(
+  '/:id/proposals/:pid/approve',
+  asyncRoute(async (req, res) => {
+    ensureSchedulable(req.case);
+    const id = proposalIdOf(req);
+    const pending = (await proposals.listPending({ caseId: req.params.id })).find((p) => p.proposal_id === id);
+    if (pending) await ensureAssignable(pending.employee_id);
+    const before = await caseEvents.visitIdsOf(req.params.id);
+    const result = await proposals.approve(req.params.id, id, req.user);
+    await notifySafely('proposal-approve', () => caseEvents.onVisitsAdded(req.params.id, before, result));
+    res.json(result);
+  }),
+);
+
+casesRouter.post(
+  '/:id/proposals/:pid/reject',
+  asyncRoute(async (req, res) => {
+    const reason = String(req.body?.reason ?? '').trim().slice(0, 300) || null;
+    const row = await proposals.reject(req.params.id, proposalIdOf(req), req.user, reason);
+    await notifySafely('proposal-reject', () => inbox.inboxProposalRejected(row, req.case.client_name));
+    res.json(row);
   }),
 );
 

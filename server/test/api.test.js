@@ -6217,4 +6217,131 @@ if (process.env.RUN_DB_TESTS !== '1') {
       assert.equal(rest.total, 2000, 'ยอดค้าง = 8,000 − 4,000 (จ่ายนอกระบบ) − 2,000 (ใบแรก)');
     });
   });
+
+  /* ---------- นักกายภาพเสนอเวลาที่สะดวก → แอดมินยืนยัน (cases/proposals.js · 30 พ.ย. 2569) ---------- */
+  describe('เสนอเวลาที่สะดวก: นักกายภาพเสนอ · แอดมินยืนยัน = นัดทันที', () => {
+    async function send(method, path, body, who) {
+      const res = await fetch(`${base}${path}`, {
+        method,
+        headers: { 'content-type': 'application/json', cookie: `${COOKIE_NAME}=${signToken(who)}` },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+      const text = await res.text();
+      let data;
+      try { data = JSON.parse(text); } catch { data = text; }
+      return { status: res.status, body: data };
+    }
+    const day = (n) => { const d = new Date(Date.now() + 7 * 3600e3); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+    const T1 = emp('EMP-0101', 'therapist');
+    const T2 = emp('EMP-0102', 'therapist');
+
+    test('เฉพาะนักกายภาพที่อยู่กับเคส · ข้ามซ้ำ · ยืนยันลงนัดให้คนนั้น (นับแพ็ก) · เต็มแพ็กคืนเป็นรออนุมัติ · ไม่อนุมัติแจ้งในแอป · ถอนได้', async () => {
+      for (const t of [T1, T2]) {
+        await sql.run(
+          `INSERT INTO employees (employee_id, first_name, last_name, position, email, status)
+           VALUES (:id, 'Pro', :id, 'therapist', :id || '@example.invalid', 'active') ON CONFLICT DO NOTHING`, { id: t.employee_id });
+      }
+      const pkg = await sql.one(`SELECT physio_package_id FROM physio_packages WHERE name = 'Test therapy'`);
+      const c = await send('POST', '/api/cases', { case_type: 'other', client_name: 'Proposal case', service_kind: 'physio',
+        physio_package_id: pkg.physio_package_id, pkg_quantity: 3 }, MANAGER);
+      assert.equal(c.status, 201, JSON.stringify(c.body));
+      const id = c.body.case_id;
+      await sql.run(`UPDATE cases SET assigned_to = :t, status = 'assigned' WHERE case_id = :id`, { id, t: T1.employee_id });
+      await sql.run(`INSERT INTO case_team (case_id, employee_id, added_by) VALUES (:id, :t, 'EMP-0001')`, { id, t: T2.employee_id });
+      const other = await send('POST', '/api/cases', { case_type: 'other', client_name: 'Not mine' }, MANAGER);
+
+      const slot = (d, start = '09:00', end = '10:00') => ({ date: day(d), start, end });
+      // ผู้ดูแล (ไม่ใช่สายบำบัด) เสนอไม่ได้ · เคสที่ไม่ได้ผูก = 404 · เวลา/วันผิด = 400
+      assert.equal((await send('POST', `/api/my/cases/${id}/proposals`, { slots: [slot(1)] }, FIELD)).status, 403);
+      assert.equal((await send('POST', `/api/my/cases/${other.body.case_id}/proposals`, { slots: [slot(1)] }, T1)).status, 404);
+      assert.equal((await send('POST', `/api/my/cases/${id}/proposals`, { slots: [slot(-1)] }, T1)).status, 400);
+      assert.equal((await send('POST', `/api/my/cases/${id}/proposals`, { slots: [slot(1, '10:00', '09:00')] }, T1)).status, 400);
+      assert.equal((await send('POST', `/api/my/cases/${id}/proposals`, { slots: [] }, T1)).status, 400);
+
+      const a = await send('POST', `/api/my/cases/${id}/proposals`, { slots: [slot(1), slot(2, '13:00', '14:00'), slot(1)], note: 'เช้าสะดวก' }, T1);
+      assert.equal(a.status, 201, JSON.stringify(a.body));
+      assert.equal(a.body.added, 2);
+      assert.equal(a.body.skipped, 1, 'ช่วงซ้ำในคำขอเดียวกันข้าม');
+      assert.equal((await send('POST', `/api/my/cases/${id}/proposals`, { slots: [slot(1)] }, T1)).body.added, 0, 'เสนอซ้ำของที่รออยู่ = ข้าม');
+      assert.equal((await send('POST', `/api/my/cases/${id}/proposals`, { slots: [slot(1)] }, T2)).body.added, 1, 'คนในทีมเสนอของตัวเองได้');
+      assert.equal((await send('GET', `/api/my/cases/${id}`, undefined, T1)).body.can_propose, true);
+      const mine = (await send('GET', `/api/my/proposals?case_id=${id}`, undefined, T1)).body;
+      assert.deepEqual(mine.map((p) => [p.visit_date, p.status]), [[day(1), 'pending'], [day(2), 'pending']]);
+      assert.equal((await send('GET', '/api/my/proposal-cases', undefined, T1)).body.some((x) => x.case_id === id), true);
+      assert.deepEqual((await send('GET', '/api/my/proposal-cases', undefined, FIELD)).body, []);
+
+      // แอดมินเห็นแยกคน · พนักงานภาคสนามเรียกเส้นแอดมินไม่ได้ · กระดิ่งนับ
+      const list = (await send('GET', `/api/cases/${id}/proposals`, undefined, MANAGER)).body;
+      assert.equal(list.length, 3);
+      assert.deepEqual([...new Set(list.map((p) => p.employee_id))].sort(), ['EMP-0101', 'EMP-0102']);
+      assert.ok((await send('GET', '/api/cases/proposals/pending', undefined, MANAGER)).body.some((p) => p.case_id === id));
+      assert.equal((await send('GET', `/api/cases/${id}/proposals`, undefined, T1)).status, 403);
+      const alerts = (await send('GET', '/api/notify/alerts', undefined, MANAGER)).body;
+      assert.ok(alerts.groups.cases.visit_proposals >= 3, JSON.stringify(alerts));
+
+      // ยืนยัน = นัดของคนนั้นตามวัน/เวลาที่เสนอ + แจ้งในแอป · ยืนยันซ้ำ = 409
+      const p1 = list.find((p) => p.employee_id === 'EMP-0101' && p.visit_date === day(1));
+      const ok1 = await send('POST', `/api/cases/${id}/proposals/${p1.proposal_id}/approve`, undefined, MANAGER);
+      assert.equal(ok1.status, 200, JSON.stringify(ok1.body));
+      const v1 = ok1.body.visits.find((v) => v.visit_id === ok1.body.visit_id);
+      assert.deepEqual([v1.visit_date, v1.assigned_to, v1.planned_start, v1.planned_end], [day(1), 'EMP-0101', '09:00', '10:00']);
+      assert.equal((await send('POST', `/api/cases/${id}/proposals/${p1.proposal_id}/approve`, undefined, MANAGER)).status, 409);
+      assert.ok(await sql.one(`SELECT 1 AS x FROM staff_notifications WHERE kind = 'visits_added' AND employee_id = 'EMP-0101' AND case_id = :id`, { id }));
+      const p2 = list.find((p) => p.employee_id === 'EMP-0102');
+      const ok2 = await send('POST', `/api/cases/${id}/proposals/${p2.proposal_id}/approve`, undefined, MANAGER);
+      assert.equal(ok2.status, 200, JSON.stringify(ok2.body));
+      assert.equal(ok2.body.visits.filter((v) => v.visit_date === day(1)).map((v) => v.assigned_to).sort().join(','), 'EMP-0101,EMP-0102',
+        'เคสหลายคน: ต่างคนต่างได้นัดของตัวเอง');
+
+      // แพ็ก 3 ครั้ง: ลงไป 2 · ยืนยันอีก 1 ได้ · ครั้งที่ 4 เกินแพ็ก = 409 และข้อเสนอกลับเป็นรออนุมัติ
+      const p3 = list.find((p) => p.visit_date === day(2));
+      assert.equal((await send('POST', `/api/cases/${id}/proposals/${p3.proposal_id}/approve`, undefined, MANAGER)).status, 200);
+      await send('POST', `/api/my/cases/${id}/proposals`, { slots: [slot(3)] }, T1);
+      const p4 = (await send('GET', `/api/cases/${id}/proposals`, undefined, MANAGER)).body.find((p) => p.visit_date === day(3));
+      const over = await send('POST', `/api/cases/${id}/proposals/${p4.proposal_id}/approve`, undefined, MANAGER);
+      assert.equal(over.status, 409, JSON.stringify(over.body));
+      assert.equal((await sql.one('SELECT status FROM visit_proposals WHERE proposal_id = :id', { id: p4.proposal_id })).status, 'pending');
+
+      // ไม่อนุมัติ: เก็บเหตุผล + แจ้งในแอปของคนเสนอ
+      const no = await send('POST', `/api/cases/${id}/proposals/${p4.proposal_id}/reject`, { reason: 'แพ็กเต็ม' }, MANAGER);
+      assert.equal(no.status, 200, JSON.stringify(no.body));
+      const n = await sql.one(`SELECT payload FROM staff_notifications WHERE kind = 'proposal_rejected' AND employee_id = 'EMP-0101'`);
+      assert.equal(n.payload.reason, 'แพ็กเต็ม');
+      assert.equal((await send('GET', `/api/my/proposals?case_id=${id}`, undefined, T1)).body.find((p) => p.proposal_id === p4.proposal_id).status, 'rejected');
+
+      // ถอน: ของตัวเองที่ยังรอเท่านั้น
+      await send('POST', `/api/my/cases/${id}/proposals`, { slots: [slot(5)] }, T1);
+      const p5 = (await send('GET', `/api/my/proposals?case_id=${id}`, undefined, T1)).body.find((p) => p.visit_date === day(5));
+      assert.equal((await send('DELETE', `/api/my/proposals/${p5.proposal_id}`, undefined, T2)).status, 404);
+      assert.equal((await send('DELETE', `/api/my/proposals/${p5.proposal_id}`, undefined, T1)).status, 200);
+      assert.equal((await send('DELETE', `/api/my/proposals/${p5.proposal_id}`, undefined, T1)).status, 404);
+      assert.equal((await send('DELETE', `/api/my/proposals/${p1.proposal_id}`, undefined, T1)).status, 404, 'ยืนยันแล้วถอนไม่ได้');
+
+      // ถูกถอดออกจากทีม = เสนอไม่ได้ และข้อเสนอที่ค้างยืนยันไม่ได้
+      await send('POST', `/api/my/cases/${id}/proposals`, { slots: [slot(6)] }, T2);
+      await sql.run(`DELETE FROM case_team WHERE case_id = :id AND employee_id = 'EMP-0102'`, { id });
+      assert.equal((await send('POST', `/api/my/cases/${id}/proposals`, { slots: [slot(7)] }, T2)).status, 404);
+      const p6 = (await send('GET', `/api/cases/${id}/proposals`, undefined, MANAGER)).body.find((p) => p.visit_date === day(6));
+      assert.equal((await send('POST', `/api/cases/${id}/proposals/${p6.proposal_id}/approve`, undefined, MANAGER)).status, 409);
+
+      // วันที่ไม่มีจริง = 400
+      assert.equal((await send('POST', `/api/my/cases/${id}/proposals`, { slots: [{ date: '2027-02-31', start: '09:00', end: '10:00' }] }, T1)).status, 400);
+      // กดส่งซ้อนพร้อมกัน = ได้ข้อเสนอเดียว (unique index)
+      const both = await Promise.all([1, 2].map(() => send('POST', `/api/my/cases/${id}/proposals`, { slots: [slot(9)] }, T1)));
+      assert.equal(both.reduce((n, r) => n + (r.body.added ?? 0), 0), 1, JSON.stringify(both.map((r) => r.body)));
+      // เลยวันที่เสนอ = "เลยวันแล้ว": ไม่อยู่ในรายการแอดมิน/กระดิ่ง · ยืนยันไม่ได้ · นักกายภาพเห็นสถานะ
+      const old = await sql.one(`INSERT INTO visit_proposals (case_id, employee_id, visit_date, planned_start, planned_end)
+                                 VALUES (:id, 'EMP-0101', :d, '09:00', '10:00') RETURNING proposal_id`, { id, d: day(-2) });
+      assert.ok(!(await send('GET', `/api/cases/${id}/proposals`, undefined, MANAGER)).body.some((p) => p.proposal_id === old.proposal_id));
+      assert.ok(!(await send('GET', '/api/cases/proposals/pending', undefined, MANAGER)).body.some((p) => p.proposal_id === old.proposal_id));
+      assert.equal((await send('POST', `/api/cases/${id}/proposals/${old.proposal_id}/approve`, undefined, MANAGER)).status, 409);
+      assert.equal((await send('GET', `/api/my/proposals?case_id=${id}`, undefined, T1)).body.find((p) => p.proposal_id === old.proposal_id).status, 'expired');
+      // ชนกับกะข้ามคืน (20:00–08:00) ของคนเดียวกันในเคสอื่น = ขึ้นธงชน
+      await sql.run(`INSERT INTO case_visits (case_id, visit_date, assigned_to, planned_start, planned_end)
+                     VALUES (:cid, :d, 'EMP-0101', '20:00', '08:00')`, { cid: other.body.case_id, d: day(10) });
+      await send('POST', `/api/my/cases/${id}/proposals`, { slots: [slot(10, '21:00', '22:00'), slot(10, '15:00', '16:00')] }, T1);
+      const night = (await send('GET', `/api/cases/${id}/proposals`, undefined, MANAGER)).body.filter((p) => p.visit_date === day(10));
+      assert.deepEqual(night.map((p) => [p.planned_start, p.clash]), [['15:00', false], ['21:00', true]]);
+    });
+  });
 }

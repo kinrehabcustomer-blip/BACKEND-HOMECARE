@@ -20,6 +20,7 @@ import { sql } from '../db/index.js';
 import { notifySafely, onVisitAttendance } from '../notify/caseEvents.js';
 import * as inbox from '../notify/staffInbox.js';
 import * as webPush from '../notify/webPush.js';
+import * as proposals from '../cases/proposals.js';
 
 /**
  * ส่วนของ "พนักงานภาคสนาม" (field) — เห็น/แตะได้เฉพาะกะของตัวเอง
@@ -145,7 +146,9 @@ myRouter.get(
     /* พนักงานพาร์ทเนอร์ (ไปรายครั้ง) ไม่เห็นตารางนัดทั้งเคส — ได้เฉพาะกะของตัวเอง (ใช้ลงรายงานย้อนหลัง)
        หน้าเคสของพาร์ทเนอร์ไม่มีส่วน "รายละเอียดการให้บริการ" และ "ตารางนัด" (ผู้ใช้ขอ 21 พ.ย. 2569) */
     if (req.user.partner_id) visits = visits.filter((v) => v.assigned_to === req.user.employee_id);
-    res.json({ ...stripFinancial(caseRow), visits: visits.map((v) => forViewer(v, req.user.employee_id)) });
+    // เสนอเวลาที่สะดวกได้ไหม (นักกายภาพที่อยู่กับเคสนี้ · เคสยังไม่จบ — cases/proposals.js)
+    const canProposeHere = (await proposals.proposableCases(req.user, req.params.id)).length > 0;
+    res.json({ ...stripFinancial(caseRow), can_propose: canProposeHere, visits: visits.map((v) => forViewer(v, req.user.employee_id)) });
   }),
 );
 
@@ -749,5 +752,60 @@ myRouter.post(
     if (ids !== undefined && !Array.isArray(ids)) throw new ApiError(400, 'ids ต้องเป็นรายการตัวเลข');
     const updated = await inbox.markRead(req.user.employee_id, ids ?? null);
     res.json({ updated });
+  }),
+);
+
+/**
+ * เสนอเวลาที่สะดวกรับงาน (cases/proposals.js · ผู้ใช้ขอ 30 พ.ย. 2569) — นักกายภาพของ KIN · เฉพาะเคสที่ผูกกับตัวเองอยู่แล้ว
+ *   GET    /proposal-cases    เคสที่เสนอเวลาได้ (ช่องเลือกเคสในตารางงาน)
+ *   GET    /proposals?case_id=|month=YYYY-MM   ข้อเสนอของฉัน
+ *   POST   /cases/:id/proposals { slots: [{ date, start, end }], note? }   รออนุมัติจากแอดมิน
+ *   DELETE /proposals/:id      ถอนข้อเสนอที่ยังรออนุมัติ
+ */
+const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'เวลาต้องอยู่ในรูปแบบ HH:MM (24 ชม.)');
+const proposalSchema = z.object({
+  slots: z
+    .array(z.object({
+      date: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/, 'วันที่ต้องอยู่ในรูปแบบ YYYY-MM-DD')
+        // วันที่ไม่มีจริง (เช่น 31 ก.พ.) ผ่าน regex ได้ — ตรวจกับปฏิทินจริงอีกชั้น
+        .refine((d) => new Date(`${d}T00:00:00Z`).toISOString().slice(0, 10) === d, 'ไม่มีวันที่นี้ในปฏิทิน'),
+      start: hhmm,
+      end: hhmm,
+    }))
+    .min(1, 'กรุณาเลือกวันและเวลาที่สะดวกอย่างน้อย 1 ช่วง')
+    .max(proposals.MAX_PROPOSALS_PER_SUBMIT, `เสนอได้ครั้งละไม่เกิน ${proposals.MAX_PROPOSALS_PER_SUBMIT} ช่วง`),
+  note: z.string().trim().max(300).optional().nullable(),
+});
+
+myRouter.get(
+  '/proposal-cases',
+  asyncRoute(async (req, res) => res.json(await proposals.proposableCases(req.user))),
+);
+
+myRouter.get(
+  '/proposals',
+  asyncRoute(async (req, res) => {
+    if (!proposals.canPropose(req.user)) return res.json([]);
+    const caseId = typeof req.query.case_id === 'string' && req.query.case_id ? req.query.case_id : null;
+    const month = typeof req.query.month === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(req.query.month) ? req.query.month : null;
+    res.json(await proposals.listMine(req.user.employee_id, { caseId, month }));
+  }),
+);
+
+myRouter.post(
+  '/cases/:id/proposals',
+  asyncRoute(async (req, res) => {
+    const { slots, note } = proposalSchema.parse(req.body ?? {});
+    res.status(201).json(await proposals.propose(req.user, req.params.id, slots, note ?? null));
+  }),
+);
+
+myRouter.delete(
+  '/proposals/:id',
+  asyncRoute(async (req, res) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) throw notFound('ไม่พบข้อเสนอนี้');
+    await proposals.withdraw(req.user.employee_id, id);
+    res.json({ ok: true });
   }),
 );

@@ -4,6 +4,7 @@ import { useAuth } from '../auth.jsx';
 import CaseLocationLink from './CaseLocationLink.jsx';
 import LineIcon from './LineIcon.jsx';
 import ReportArchiveModal from './ReportArchiveModal.jsx';
+import { MyProposalList, ProposeDialog } from './Proposals.jsx';
 import { useSheetSwipe } from '../lib/sheetSwipe.js';
 import { useScrollLock } from '../lib/scrollLock.js';
 import { SERVICE_KIND_LABELS, serviceKindOf, GENDER_LABELS, VISIT_STATE_LABELS, formatDate, timeText, caseStage, todayTH, reportAuthor, packQtyText, physioSessionsText } from '../labels.js';
@@ -52,6 +53,15 @@ export default function MyCaseModal({ caseId, reportVisitId = null, onClose }) {
     return () => { cancelled = true; };
   }, [caseId]);
 
+  /* เสนอเวลาที่สะดวก (นักกายภาพ · 30 พ.ย. 2569) — server บอกผ่าน can_propose ว่าเคสนี้เสนอได้ไหม
+     ข้อเสนอของฉันในเคสนี้ (รออนุมัติ + ที่ตัดสินแล้วช่วงหลัง) โหลดแยก ไม่ถ่วงหน้าเคส */
+  const [proposals, setProposals] = useState([]);
+  const [proposing, setProposing] = useState(false);
+  const loadProposals = useCallback(() => {
+    api.myProposals({ case_id: caseId }).then(setProposals).catch(() => {});
+  }, [caseId]);
+  useEffect(() => { loadProposals(); }, [loadProposals]);
+
   /* ดึงแค่ใบล่าสุดใบเดียว — ได้ทั้งจำนวนรวม (total) และรายเดือน (นับใบผิดปกติ) มาในคำขอเดียว
      ไม่ต้องโหลดทั้งคลังมาเพื่อเขียนบรรทัดสรุปบรรทัดเดียว */
   const loadHistory = useCallback(() => {
@@ -72,10 +82,10 @@ export default function MyCaseModal({ caseId, reportVisitId = null, onClose }) {
   useScrollLock();
   useEffect(() => {
     // popup ที่เปิดซ้อนอยู่ = Esc ปิดแค่ชั้นบน (มันจัดการเอง) ไม่ใช่ปิดหน้าเคสทั้งใบไปด้วย
-    const onKeyDown = (e) => e.key === 'Escape' && !visitsOpen && !reportsOpen && onClose();
+    const onKeyDown = (e) => e.key === 'Escape' && !visitsOpen && !reportsOpen && !proposing && onClose();
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
-  }, [onClose, visitsOpen, reportsOpen]);
+  }, [onClose, visitsOpen, reportsOpen, proposing]);
 
   const isPhysio = item && (item.service_kind === 'physio' || item.physio_package_id != null);
   const visitWord = isPhysio ? 'นัด' : 'กะ';
@@ -215,6 +225,26 @@ export default function MyCaseModal({ caseId, reportVisitId = null, onClose }) {
                   )}
                 </div>
               </section>
+
+              {/* เวลาที่สะดวกรับงาน — นักกายภาพเสนอ แอดมินยืนยันกับญาติ ยืนยันแล้วกลายเป็นนัดในตารางด้านบน */}
+              {(item.can_propose || proposals.length > 0) && (
+                <section className="my-proposals">
+                  <h3>เวลาที่สะดวกรับงาน</h3>
+                  <div className="visit-summary">
+                    <p className="muted">
+                      {proposals.some((p) => p.status === 'pending')
+                        ? <>รออนุมัติ <strong>{proposals.filter((p) => p.status === 'pending').length}</strong> ช่วง — แอดมินยืนยันแล้วจะขึ้นเป็นนัดในตาราง</>
+                        : 'เสนอวันและเวลาที่คุณสะดวก ให้แอดมินนัดกับญาติ'}
+                    </p>
+                    {item.can_propose && (
+                      <button className="btn primary" type="button" onClick={() => setProposing(true)}>
+                        + เสนอเวลาที่สะดวก
+                      </button>
+                    )}
+                  </div>
+                  <MyProposalList items={proposals} onChanged={loadProposals} />
+                </section>
+              )}
               </>)}
 
               {/* ประวัติการรักษาของผู้รับบริการคนนี้ทั้งหมด — ทุกเคส (รวมรอบก่อนๆ) ไม่ว่าใครเป็นคนลง
@@ -277,6 +307,10 @@ export default function MyCaseModal({ caseId, reportVisitId = null, onClose }) {
           startVisitId={reportVisitId}
           onClose={() => { setReportsOpen(false); loadHistory(); }}
         />
+      )}
+
+      {proposing && item && (
+        <ProposeDialog caseId={item.case_id} onClose={() => setProposing(false)} onSaved={loadProposals} />
       )}
 
       {visitsOpen && item && (

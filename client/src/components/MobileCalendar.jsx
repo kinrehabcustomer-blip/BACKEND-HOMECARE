@@ -191,7 +191,7 @@ export default function MobileCalendar({ days, byDay, today, selected, onSelect,
                       {sub && <span className="mcal-item-sub">{sub}</span>}
                     </span>
                     {/* ป้ายสถานะกะท้ายแถว (ดีไซน์ v2) — ข้อความชุดเดียวกับสถานะกะทั้งระบบ */}
-                    <span className={`badge visit-${c.state} mcal-item-badge`}>{VISIT_STATE_LABELS[c.state] ?? c.state}</span>
+                    <span className={`badge visit-${c.state} mcal-item-badge`}>{c.state_label ?? VISIT_STATE_LABELS[c.state] ?? c.state}</span>
                   </button>
                 );
               })}

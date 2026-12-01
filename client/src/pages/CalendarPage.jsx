@@ -20,6 +20,7 @@ import SearchSelect from '../components/SearchSelect.jsx';
 import FilterBar from '../components/FilterBar.jsx';
 import MobileCalendar, { useNarrow } from '../components/MobileCalendar.jsx';
 import CalendarPrintDoc from '../components/CalendarPrintDoc.jsx';
+import { PendingProposalsModal } from '../components/Proposals.jsx';
 
 const WEEKDAYS = ['อา', 'จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส'];
 
@@ -101,6 +102,14 @@ export default function CalendarPage() {
   const state = CAL_STATES.includes(get('state')) ? get('state') : '';
   const openDay = /^\d{4}-\d{2}-\d{2}$/.test(get('day')) ? get('day') : '';
   const openId = get('open');
+  /* เวลาที่นักกายภาพเสนอ รออนุมัติ (30 พ.ย. 2569) — แถบแจ้งเหนือแถบตัวกรอง · ?proposals=1 เปิดรายการ (ลิงก์จากกระดิ่ง) */
+  const proposalsOpen = get('proposals') === '1';
+  const [proposalCount, setProposalCount] = useState(0);
+  useEffect(() => {
+    let off = false;
+    api.pendingProposals().then((rows) => !off && setProposalCount(rows.length)).catch(() => {});
+    return () => { off = true; };
+  }, [reloadKey, proposalsOpen]);
 
   const patch = (changes) => {
     const next = new URLSearchParams(params);
@@ -339,6 +348,15 @@ export default function CalendarPage() {
     <PageRefresh onRefresh={() => setReloadKey((k) => k + 1)} busy={loading}>
       {/* ไม่มีหัวหน้าบนจอ (ชื่อเดือน/สัปดาห์เป็นส่วนบนสุด) — คง h1 ไว้ให้โปรแกรมอ่านหน้าจอ */}
       <h1 className="sr-only">ตารางงาน</h1>
+
+      {/* อยู่เหนือหัวปฏิทิน — ไม่แทรกระหว่าง .cal-hero กับ .cal-bar (สไตล์ v2 ใช้ตัวเลือกแบบติดกัน) */}
+      {proposalCount > 0 && (
+        <div className="no-print proposal-banner" role="status">
+          <LineIcon name="clock" className="text-ico" />
+          <span>นักกายภาพเสนอเวลาที่สะดวก <strong>รออนุมัติ {proposalCount} ช่วง</strong></span>
+          <button type="button" className="btn tiny primary" onClick={() => patch({ proposals: '1' })}>ดูและยืนยัน</button>
+        </div>
+      )}
 
       {/* หัวปฏิทิน: ไอคอน + ช่วงเวลาที่ดูอยู่ (ซ้าย) · คำอธิบายสี (ขวา) — ปุ่มเลื่อนช่วงเวลาอยู่ท้ายแถบตัวกรอง */}
       <div className="cal-hero">
@@ -589,6 +607,13 @@ export default function CalendarPage() {
         <CaseModal
           caseId={openId}
           onClose={() => patch({ open: '' })}
+          onChanged={() => setReloadKey((k) => k + 1)}
+        />
+      )}
+
+      {proposalsOpen && (
+        <PendingProposalsModal
+          onClose={() => patch({ proposals: '' })}
           onChanged={() => setReloadKey((k) => k + 1)}
         />
       )}

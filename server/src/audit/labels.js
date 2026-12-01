@@ -140,6 +140,11 @@ export const ACTION_LABELS = {
   'my.cases.reports': 'ส่งรายงานการดูแล',
   'my.cases.reports.update': 'แก้รายงานการดูแล (พนักงาน)',
   'my.cases.family-messages': 'พนักงานส่งข้อความถึงญาติ',
+  // นักกายภาพเสนอเวลาที่สะดวก → แอดมินยืนยัน (cases/proposals.js · 30 พ.ย. 2569)
+  'my.cases.proposals': 'นักกายภาพเสนอเวลาที่สะดวก',
+  'my.proposals.delete': 'นักกายภาพถอนเวลาที่เสนอ',
+  'cases.proposals.approve': 'ยืนยันเวลาที่นักกายภาพเสนอ (ลงนัด)',
+  'cases.proposals.reject': 'ไม่อนุมัติเวลาที่นักกายภาพเสนอ',
   // พาร์ทเนอร์ (partners/ · 21 พ.ย. 2569) — หลังบ้าน KIN
   'partners.create': 'เพิ่มบริษัทพาร์ทเนอร์',
   'partners.update': 'แก้ข้อมูลพาร์ทเนอร์',

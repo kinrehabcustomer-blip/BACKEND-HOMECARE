@@ -116,6 +116,16 @@ export async function inboxReportMissing(r) {
   });
 }
 
+/** เวลาที่นักกายภาพเสนอถูก "ไม่อนุมัติ" (cases/proposals.js · 30 พ.ย. 2569) — ยืนยันแล้วได้ visits_added ตามปกติอยู่แล้ว */
+export async function inboxProposalRejected(p, client) {
+  await ensureStaffInbox();
+  await push(sql, {
+    employeeId: p.employee_id, kind: 'proposal_rejected', caseId: p.case_id,
+    key: `proposal-rejected:${p.proposal_id}`,
+    payload: { client: client ?? null, date: p.visit_date, start: p.planned_start, end: p.planned_end, reason: p.reject_reason ?? null },
+  });
+}
+
 /**
  * งานใหม่ที่ KIN ส่งให้พาร์ทเนอร์ (partners/repo.js · 21 พ.ย. 2569) — หัวหน้าพาร์ทเนอร์ทุกคนของบริษัทนั้นได้หนึ่งแจ้งเตือน
  * db = transaction ของการส่ง (ensureStaffInbox ก่อนเปิด tx) · ส่ง push ก่อนตอบคำขอ (markPushPending ใน push)
