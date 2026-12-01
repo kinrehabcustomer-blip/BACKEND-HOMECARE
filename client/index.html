@@ -24,10 +24,22 @@
          เบราว์เซอร์ต้องปัดไปใช้ตัวใกล้เคียงหรือปลอมความหนาขึ้นมาเอง -->
     <!-- Prompt — ฟอนต์ของหัวข้อ (ชื่อหน้า/หัวการ์ด/หัวป๊อปอัป) ทรงเรขาคณิต หนักแน่น ต่างจากเนื้อหา (Anuphan) ชัดเจน
          โหลดแค่ 3 น้ำหนักที่หัวข้อใช้จริง -->
+    <!-- โหลดแบบไม่บล็อกหน้า (optimize 1 ธ.ค. 2569) — เดิมเป็น stylesheet ธรรมดา เบราว์เซอร์ต้องรอไฟล์จาก Google
+         ก่อนวาดอะไรเลย เน็ตมือถือช้าหรือเครือข่ายที่บล็อก Google = จอขาวค้าง ทั้งที่ CSS/JS ของแอปมาครบแล้ว
+         ตอนนี้แอปขึ้นด้วยฟอนต์สำรองของเครื่องก่อน แล้วสลับเป็น Anuphan/Prompt เมื่อมาถึง (display=swap เหมือนเดิม)
+         ครั้งถัดไปฟอนต์อยู่ในแคชแล้ว แทบไม่เห็นการสลับ -->
     <link
-      rel="stylesheet"
+      rel="preload"
+      as="style"
       href="https://fonts.googleapis.com/css2?family=Anuphan:wght@100..700&family=Prompt:wght@500;600;700&display=swap"
+      onload="this.onload=null;this.rel='stylesheet'"
     />
+    <noscript>
+      <link
+        rel="stylesheet"
+        href="https://fonts.googleapis.com/css2?family=Anuphan:wght@100..700&family=Prompt:wght@500;600;700&display=swap"
+      />
+    </noscript>
     <title>KIN Jobs · ระบบงานเจ้าหน้าที่</title>
   </head>
   <body>

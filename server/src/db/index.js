@@ -16,7 +16,25 @@ export const pool = new Pool({
   // serverless function หนึ่ง instance รับทีละ request — เปิด connection ค้างไว้เยอะไม่มีประโยชน์ และ Neon นับ quota
   max: 3,
   idleTimeoutMillis: 10_000,
+  /* ต่อไม่ติดภายใน 10 วินาที = เลิกรอ (optimize 1 ธ.ค. 2569) — ค่าปริยายของ pg คือ 0 = รอไม่มีกำหนด
+     Neon ตื่นจากหลับปกติใช้ไม่กี่วินาที · ถ้าเกินนี้แปลว่ามีปัญหาจริง ตอบ error ให้หน้าเว็บบอกคนใช้ดีกว่าค้างจนหมดเวลา */
+  connectionTimeoutMillis: 10_000,
+  keepAlive: true,
 });
+
+/* connection ที่ว่างอยู่ใน pool ถูกตัดจากฝั่ง Neon (compute หลับ/pooler รีสตาร์ท/เน็ตสะดุด) → pool ปล่อย 'error'
+   ไม่มีตัวรับ = Node ถือเป็น uncaught exception แล้วทั้ง instance ล้ม คำขออื่นที่กำลังทำอยู่พังตามไปด้วย
+   pool ทิ้ง connection ที่เสียเองอยู่แล้ว ที่นี่แค่จดไว้ คำขอถัดไปได้ connection ใหม่ตามปกติ */
+pool.on('error', (err) => console.error('[db] connection ใน pool หลุด (ทิ้งแล้ว ใช้ตัวใหม่แทน):', err.message));
+
+/* error ระดับการเชื่อมต่อ (ไม่ใช่ SQL ผิด) — ลองใหม่ได้ถ้าคำสั่งเป็นการอ่านล้วน */
+const CONNECTION_ERROR_CODES = new Set(['ECONNRESET', 'EPIPE', 'ETIMEDOUT', 'ECONNREFUSED', '57P01', '57P02', '57P03', '08000', '08003', '08006']);
+const isConnectionError = (err) =>
+  CONNECTION_ERROR_CODES.has(err?.code) ||
+  /Connection terminated|connection timeout|Client has encountered a connection error/i.test(err?.message ?? '');
+/* อ่านล้วน = ขึ้นต้นด้วย SELECT และไม่มีคำที่เขียนข้อมูล/ล็อกแถว — คำสั่งเขียนห้ามยิงซ้ำ (อาจสำเร็จไปแล้วก่อนสายหลุด) */
+const isReadOnly = (text) =>
+  /^\s*SELECT\b/i.test(text) && !/\b(INSERT|UPDATE|DELETE|nextval|setval|FOR\s+UPDATE|FOR\s+SHARE)\b/i.test(text);
 
 // เรียงลำดับสำคัญ: กินสิ่งที่ ":" ข้างในไม่ใช่พารามิเตอร์ทิ้งไปก่อน แล้วค่อยจับ :name
 //   1. string literal ('...' รวม '' ที่ escape แล้ว) — ไม่งั้น ':MI' ใน 'YYYY-MM-DD HH24:MI:SS' โดนนับเป็น param
@@ -117,7 +135,15 @@ function executorFor(client) {
   const exec = async (text, params = {}) => {
     if (await alreadyExists(text)) return SKIPPED;
     const { sql, values } = compile(text, params);
-    return client.query(sql, values);
+    try {
+      return await client.query(sql, values);
+    } catch (err) {
+      /* สายหลุดระหว่างอ่าน (connection เก่าที่ Neon ตัดไปแล้วแต่ pool ยังไม่รู้) — ลองใหม่หนึ่งครั้งบน connection ใหม่
+         เฉพาะคำสั่งนอก transaction (client === pool) · ใน transaction ต้องล้มทั้งก้อนตามเดิม */
+      if (client !== pool || !isConnectionError(err) || !isReadOnly(text)) throw err;
+      console.error('[db] สายหลุดระหว่างอ่าน — ลองใหม่อีกครั้ง:', err.message);
+      return client.query(sql, values);
+    }
   };
 
   return {
