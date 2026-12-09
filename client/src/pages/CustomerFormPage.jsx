@@ -7,6 +7,7 @@ import {
 } from '../labels.js';
 import SearchSelect from '../components/SearchSelect.jsx';
 import { useConfirm, LEAVE_UNSAVED } from '../components/ConfirmDialog.jsx';
+import DateInput from '../components/DateInput.jsx';
 
 // customer = "ผู้ว่าจ้าง/ผู้ติดต่อ" — ข้อมูลสุขภาพ (โรคประจำตัว/แพ้ยา/กรุ๊ปเลือด/สิทธิรักษา/น้ำหนัก/ส่วนสูง)
 // ย้ายไปกรอกที่แฟ้มผู้รับการดูแล (patient) แล้ว จึงไม่มีในฟอร์มนี้
@@ -215,7 +216,7 @@ export default function CustomerFormPage() {
             <label>อาชีพ<input name="occupation" {...field('occupation')} /></label>
 
             <label>วันเกิด
-              <input type="date" name="birth_date" {...field('birth_date')} />
+              <DateInput name="birth_date" {...field('birth_date')} />
               {fieldError('birth_date')}
             </label>
             <label>อายุ (ปี)

@@ -7,6 +7,7 @@ import { nowMinutes, timesForStart, toMin } from '../lib/visitMove.js';
 import { useScrollLock } from '../lib/scrollLock.js';
 import TimeComboInput from './TimeComboInput.jsx';
 import LineIcon from './LineIcon.jsx';
+import DateInput from './DateInput.jsx';
 
 /**
  * ยืนยันก่อนย้าย/เลื่อนนัด — การย้ายส่ง LINE ถึงพนักงานและญาติ กดพลาดต้องไม่กลายเป็นข้อความถึงลูกค้า
@@ -145,9 +146,8 @@ export default function MoveVisitDialog({ move, busy, today, pickDate = false, e
                 </button>
               </div>
               {/* ปฏิทินของเบราว์เซอร์ — ปกติซ่อนไว้ (ตัวเลขในช่องเป็น ค.ศ. ตามเครื่อง) ใช้เป็นแค่ตัวเปิดปฏิทิน */}
-              <input
+              <DateInput
                 ref={dateRef}
-                type="date"
                 className={showDateInput ? 'move-date-input' : 'move-date-hidden'}
                 min={today}
                 value={to}

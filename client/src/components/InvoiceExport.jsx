@@ -5,6 +5,7 @@ import { formatDate, todayTH, invoiceStatusLabel, MONTH_LABELS, toBuddhistYear }
 import { downloadCsv } from '../lib/attendanceUi.js';
 import LineIcon from './LineIcon.jsx';
 import { placeUnder } from '../lib/popover.js';
+import DateInput from './DateInput.jsx';
 
 /**
  * ดาวน์โหลดใบแจ้งหนี้เป็น CSV แบบรายวัน / รายสัปดาห์ / รายเดือน (ผู้ใช้ขอ 6 พ.ย. 2569)
@@ -216,8 +217,7 @@ export default function InvoiceExport({ filters, filterNote }) {
                 onChange={(e) => { setMonth(e.target.value || today.slice(0, 7)); setMsg(null); }}
               />
             ) : (
-              <input
-                type="date"
+              <DateInput
                 aria-label={kind === 'week' ? 'วันใดก็ได้ในสัปดาห์นั้น' : 'วันที่'}
                 value={day}
                 max={today}

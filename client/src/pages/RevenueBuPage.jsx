@@ -15,6 +15,7 @@ import {
   PRESETS, customersCsv, marginCsv, monthStart, overviewCsv, pricingCsv, rangeDates, rangeName,
   receivablesCsv, recognitionCsv, stepRange,
 } from '../lib/revenueReport.js';
+import DateInput from '../components/DateInput.jsx';
 
 /**
  * รายได้ตาม BU (ผู้ใช้ขอ 20 พ.ย. 2569 — "ทำข้อ 1–5 + ส่วนที่แนะนำ · รื้อของเก่าออกก่อน") · server: invoices/buReport.js · สิทธิ์ revenue
@@ -190,11 +191,11 @@ function RangePicker({ from, to, today, onApply }) {
             <div className="bu-range-inputs">
               <label>
                 <span className="muted">ตั้งแต่</span>
-                <input type="date" value={draft.from} max={draft.to || today} onChange={(e) => setDraft((d) => ({ ...d, from: e.target.value }))} />
+                <DateInput value={draft.from} max={draft.to || today} onChange={(e) => setDraft((d) => ({ ...d, from: e.target.value }))} />
               </label>
               <label>
                 <span className="muted">ถึง</span>
-                <input type="date" value={draft.to} min={draft.from || undefined} max={today} onChange={(e) => setDraft((d) => ({ ...d, to: e.target.value }))} />
+                <DateInput value={draft.to} min={draft.from || undefined} max={today} onChange={(e) => setDraft((d) => ({ ...d, to: e.target.value }))} />
               </label>
             </div>
             <button type="button" className="btn primary bu-range-apply" disabled={!draftOk} onClick={() => pick(draft.from, draft.to)}>ใช้ช่วงนี้</button>

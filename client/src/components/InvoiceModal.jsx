@@ -22,6 +22,7 @@ import { TRANSFER_PAYMENT_INSTRUCTION } from '../lib/issuer.js';
 import { addonLabel } from '../lib/addons.js';
 import SearchSelect from './SearchSelect.jsx';
 import ReasonPicker, { useHasReasons } from './ReasonPicker.jsx';
+import DateInput from './DateInput.jsx';
 
 
 const FOCUSABLE = 'a[href], button:not(:disabled), input, select, textarea, [tabindex]:not([tabindex="-1"])';
@@ -696,7 +697,7 @@ export default function InvoiceModal({ invoiceId, siblings = [], onNavigate, onC
                   </label>
                   <label>
                     วันที่ชำระ
-                    <input type="date" value={payDate} onChange={(e) => setPayDate(e.target.value)} />
+                    <DateInput value={payDate} onChange={(e) => setPayDate(e.target.value)} />
                   </label>
                   <label>
                     ช่องทาง
@@ -830,7 +831,7 @@ export default function InvoiceModal({ invoiceId, siblings = [], onNavigate, onC
                       </p>
                       <label>
                         วันที่คืนเงิน
-                        <input type="date" value={refundDate} max={todayTH()} onChange={(e) => setRefundDate(e.target.value)} />
+                        <DateInput value={refundDate} max={todayTH()} onChange={(e) => setRefundDate(e.target.value)} />
                       </label>
                       <label>
                         ช่องทางคืนเงิน
@@ -1245,8 +1246,7 @@ export default function InvoiceModal({ invoiceId, siblings = [], onNavigate, onC
                             )}
                             {refundActive && refundEditFor === refund.refund_id && (
                               <div className="pay-void-form refund-edit-form">
-                                <input
-                                  type="date"
+                                <DateInput
                                   aria-label="วันที่คืนเงิน"
                                   value={refundEdit.refunded_at}
                                   max={todayTH()}

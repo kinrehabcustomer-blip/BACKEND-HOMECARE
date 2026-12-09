@@ -7,6 +7,7 @@ import { formatBaht, formatDate, openDatePicker, caseStage } from '../labels.js'
 import CasePayPanel from './CasePay.jsx';
 import LineIcon from './LineIcon.jsx';
 import { caseCode } from '../lib/patientCode.js';
+import DateInput from './DateInput.jsx';
 
 /**
  * แท็บ "ปล่อยค่าจ้าง" — เคสทุกใบที่มีเงินให้จัดการ อยู่รวมกันในหน้าเดียว
@@ -137,8 +138,7 @@ export default function PayQueue({ reloadKey, openCase, onOpenCase }) {
               เพราะยังต้องเปิดดูย้อนได้ตอนถอนงวดที่ปล่อยผิดคืน */}
           <div className="att-filter">
             <span className="date-range" role="group" aria-label="ช่วงวันที่">
-              <input
-                type="date"
+              <DateInput
                 value={from}
                 max={to || undefined}
                 onClick={openDatePicker}
@@ -147,8 +147,7 @@ export default function PayQueue({ reloadKey, openCase, onOpenCase }) {
                 title="ตั้งแต่วันที่"
               />
               <span className="date-range-sep">ถึง</span>
-              <input
-                type="date"
+              <DateInput
                 value={to}
                 min={from || undefined}
                 onClick={openDatePicker}

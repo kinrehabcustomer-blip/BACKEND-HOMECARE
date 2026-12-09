@@ -31,6 +31,7 @@ import { AddonLines, CaseStatus } from './CaseAddons.jsx';
 import { formatPhone, formatPhoneInput } from '../lib/phone.js';
 import { caseCode } from '../lib/patientCode.js';
 import { isProcedure, addonLabel } from '../lib/addons.js';
+import DateInput from './DateInput.jsx';
 
 /**
  * ชื่อบริการของเคส — สองสายเก็บคนละที่ (Homecare = รูปแบบ+เกรด, กายภาพ = ชื่อแพ็คเกจ)
@@ -233,8 +234,8 @@ function QuickEdit({ item, onDone, onCancel }) {
     <form className="quick-edit" onSubmit={handleSubmit}>
       {error && <p className="error">{error}</p>}
       <div className="grid cols-2">
-        <label>วันเริ่ม<input type="date" {...field('start_date')} /></label>
-        <label>วันสิ้นสุด<input type="date" {...field('end_date')} /></label>
+        <label>วันเริ่ม<DateInput {...field('start_date')} /></label>
+        <label>วันสิ้นสุด<DateInput {...field('end_date')} /></label>
         <label>ค่าบริการ (บาท)<input type="number" min="0" step="0.01" {...field('fee')} /></label>
         <label>เบอร์ติดต่อคุณญาติ<input inputMode="tel" {...field('client_phone')} /></label>
       </div>

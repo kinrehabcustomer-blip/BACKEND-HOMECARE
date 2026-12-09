@@ -21,6 +21,7 @@ import FilterBar from '../components/FilterBar.jsx';
 import MobileCalendar, { useNarrow } from '../components/MobileCalendar.jsx';
 import CalendarPrintDoc from '../components/CalendarPrintDoc.jsx';
 import { PendingProposalsModal } from '../components/Proposals.jsx';
+import DateInput from '../components/DateInput.jsx';
 
 const WEEKDAYS = ['อา', 'จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส'];
 
@@ -680,9 +681,8 @@ function DayPanel({ day, list, today, onOpenCase, onMove, onClose }) {
                     }}
                   >
                     <label htmlFor={`move-${c.visit_id}`} className="sr-only">ย้ายไปวันที่</label>
-                    <input
+                    <DateInput
                       id={`move-${c.visit_id}`}
-                      type="date"
                       min={today}
                       value={moveTo}
                       onChange={(e) => setMoveTo(e.target.value)}

@@ -12,6 +12,7 @@ import { POSITION_LABELS, EMPLOYMENT_TYPE_LABELS, STATUS_LABELS, GENDER_LABELS }
 import { formatPhoneInput } from '../lib/phone.js';
 import SearchSelect from '../components/SearchSelect.jsx';
 import { useConfirm, LEAVE_UNSAVED } from '../components/ConfirmDialog.jsx';
+import DateInput from '../components/DateInput.jsx';
 
 const BLANK = {
   // รหัสที่กรอกเอง (add-on) — ว่าง = ให้ระบบออกรหัส / ตอนแก้ = ไม่เปลี่ยนรหัส
@@ -315,7 +316,7 @@ export default function EmployeeFormPage() {
               </SearchSelect>
             </label>
             <label>วันเกิด
-              <input type="date" name="birth_date" {...field('birth_date')} />
+              <DateInput name="birth_date" {...field('birth_date')} />
               {fieldError('birth_date')}
             </label>
             <label>อีเมล
@@ -343,7 +344,7 @@ export default function EmployeeFormPage() {
               </SearchSelect>
             </label>
             <label>วันเริ่มงาน
-              <input type="date" name="hire_date" {...field('hire_date')} />
+              <DateInput name="hire_date" {...field('hire_date')} />
               {fieldError('hire_date')}
             </label>
           </div>

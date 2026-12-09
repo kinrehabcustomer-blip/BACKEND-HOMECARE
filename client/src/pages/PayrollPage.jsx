@@ -12,6 +12,7 @@ import LineIcon from '../components/LineIcon.jsx';
 import { firstAvailablePayrollRound, MAX_PAYROLL_ROUNDS } from '../lib/payrollUi.js';
 import { caseCode } from '../lib/patientCode.js';
 import SearchSelect from '../components/SearchSelect.jsx';
+import DateInput from '../components/DateInput.jsx';
 
 /** ป้ายสถานะรอบ — ใช้สีชุดเดียวกับใบแจ้งหนี้ (ร่าง/จ่ายแล้ว/ยกเลิก มีความหมายเดียวกัน) */
 const STATUS = {
@@ -285,8 +286,7 @@ function Runs({ reloadKey }) {
         {detail.status === 'draft' && (
           <div className="payroll-pay">
             <label>วันที่จ่าย
-              <input
-                type="date"
+              <DateInput
                 value={payForm?.pay_date ?? todayTH()}
                 onClick={openDatePicker}
                 onChange={(e) => setPayForm({ pay_date: e.target.value })}
@@ -436,8 +436,7 @@ function Runs({ reloadKey }) {
           {/* ช่องเดียวที่ต้องตัดสินใจ — เดือนกับเลขรอบที่ระบบตั้งให้เอง จึงไม่มีทางกรอกให้ขัดกันเอง */}
           <label className="payroll-cutoff">
             จ่ายค่างานถึงวันที่
-            <input
-              type="date"
+            <DateInput
               value={cutoff}
               max={todayTH()}
               onClick={openDatePicker}

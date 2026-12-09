@@ -5,6 +5,7 @@ import { ISSUER, printStamp } from '../lib/issuer.js';
 import { MONTH_LABELS, formatDate, toBuddhistYear, todayTH } from '../labels.js';
 import LineIcon from './LineIcon.jsx';
 import './SalesTaxReport.css';
+import DateInput from './DateInput.jsx';
 
 /**
  * รายงานภาษีขายรายเดือน (ผู้ใช้ขอ 24 พ.ย. 2569 — "ตามรูปตัวอย่าง แต่เป็น design โปรแกรมเราเอง")
@@ -219,9 +220,9 @@ export default function SalesTaxReport({ onClose }) {
                 </label>
               ) : (
                 <div className="tax-range">
-                  <input type="date" aria-label="ตั้งแต่วันที่" value={from} max={today} onChange={(e) => setFrom(e.target.value || from)} />
+                  <DateInput aria-label="ตั้งแต่วันที่" value={from} max={today} onChange={(e) => setFrom(e.target.value || from)} />
                   <span aria-hidden="true">ถึง</span>
-                  <input type="date" aria-label="ถึงวันที่" value={to} max={today} onChange={(e) => setTo(e.target.value || to)} />
+                  <DateInput aria-label="ถึงวันที่" value={to} max={today} onChange={(e) => setTo(e.target.value || to)} />
                 </div>
               )}
             </div>

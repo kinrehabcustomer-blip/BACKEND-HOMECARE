@@ -20,6 +20,7 @@ import { useSheetSwipe } from '../lib/sheetSwipe.js';
 import { useScrollLock } from '../lib/scrollLock.js';
 import { caseCode } from '../lib/patientCode.js';
 import SearchSelect from './SearchSelect.jsx';
+import DateInput from './DateInput.jsx';
 
 /**
  * สัญญาณชีพที่ให้กรอก — ช่วง min/max ตรงกับ zod ฝั่ง server และ CHECK ในตาราง
@@ -117,7 +118,7 @@ function ReportForm({ initial, busy, error, onSubmit, onCancel }) {
       {error && <p className="error">{error}</p>}
 
       <div className="grid cols-2 report-when">
-        <label>วันที่<input type="date" value={form.report_date} onChange={set('report_date')} max={todayTH()} /></label>
+        <label>วันที่<DateInput value={form.report_date} onChange={set('report_date')} max={todayTH()} /></label>
         {/* ใช้ตัวเลือกเวลาตัวเดียวกับหน้าลงกะ/แก้เวลาเข้างาน — <input type="time"> แสดง AM/PM
             ตามภาษาของเครื่อง ไม่ใช่ของหน้าเว็บ ทั้งที่ทั้งระบบใช้ 24 ชม. (ดู TimeSelect.jsx) */}
         <label>เวลาที่วัด

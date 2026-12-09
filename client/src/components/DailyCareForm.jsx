@@ -5,6 +5,7 @@ import { todayTH } from '../labels.js';
 import TimeSelect from './TimeSelect.jsx';
 import FileButton from './FileButton.jsx';
 import SearchSelect from './SearchSelect.jsx';
+import DateInput from './DateInput.jsx';
 
 /**
  * ฟอร์มบันทึกรายงานแบบมีโครงสร้าง — วาดทุกช่องจากนิยามที่ส่งเข้ามาทาง sections
@@ -396,7 +397,7 @@ export default function DailyCareForm({
       {error && <p className="error">{error}</p>}
 
       <div className="grid cols-2 report-when">
-        <label>วันที่<input type="date" value={form.report_date} max={todayTH()} disabled={busy} onChange={(e) => set('report_date', e.target.value)} /></label>
+        <label>วันที่<DateInput value={form.report_date} max={todayTH()} disabled={busy} onChange={(e) => set('report_date', e.target.value)} /></label>
         <label>เวลาบันทึก
           <TimeSelect label="เวลาบันทึก" value={form.report_time} disabled={busy} onChange={(v) => set('report_time', v)} />
         </label>

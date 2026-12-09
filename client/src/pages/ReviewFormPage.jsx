@@ -11,6 +11,7 @@ import {
   RECOMMEND_LABELS,
   REVIEW_ROLE_TITLES,
 } from '../lib/reviewQuestions.js';
+import DateInput from '../components/DateInput.jsx';
 
 const BLANK = {
   patient_name: '',
@@ -164,7 +165,7 @@ export default function ReviewFormPage() {
           </label>
           <label>
             วันที่รับบริการ
-            <input type="date" value={form.service_date} onChange={set('service_date')} onFocus={openDatePicker} />
+            <DateInput value={form.service_date} onChange={set('service_date')} onFocus={openDatePicker} />
           </label>
         </div>
 

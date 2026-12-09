@@ -4,6 +4,7 @@ import { api } from '../api.js';
 import FileButton from './FileButton.jsx';
 import { ACCEPTED, compressImage, formatFileSize } from '../lib/image.js';
 import { formatDate } from '../labels.js';
+import DateInput from './DateInput.jsx';
 
 const BLANK_CERT = { name: '', issuer: '', issued_date: '', expiry_date: '' };
 
@@ -260,12 +261,10 @@ const CertificateSection = forwardRef(function CertificateSection({ employeeId }
           placeholder="ผู้ออกใบรับรอง"
           value={cert.issuer} onChange={(e) => setCert({ ...cert, issuer: e.target.value })}
         />
-        <input
-          type="date" title="วันที่ออก"
+        <DateInput title="วันที่ออก"
           value={cert.issued_date} onChange={(e) => setCert({ ...cert, issued_date: e.target.value })}
         />
-        <input
-          type="date" title="วันหมดอายุ"
+        <DateInput title="วันหมดอายุ"
           value={cert.expiry_date} onChange={(e) => setCert({ ...cert, expiry_date: e.target.value })}
         />
         <button className="btn" type="button" onClick={stageCertificate} disabled={busy}>

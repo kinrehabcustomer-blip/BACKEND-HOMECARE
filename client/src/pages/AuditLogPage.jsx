@@ -7,6 +7,7 @@ import SearchSelect from '../components/SearchSelect.jsx';
 import ErrorBar from '../components/ErrorBar.jsx';
 import LineIcon from '../components/LineIcon.jsx';
 import { downloadCsv } from '../lib/attendanceUi.js';
+import DateInput from '../components/DateInput.jsx';
 
 /**
  * บันทึกการใช้งาน — Super Admin เท่านั้น (server/src/audit/routes.js)
@@ -230,10 +231,10 @@ export default function AuditLogPage() {
           />}
           filters={(<>
             <label className="audit-date">ตั้งแต่
-              <input type="date" value={from} max={to} onChange={(e) => patch({ from: e.target.value })} />
+              <DateInput value={from} max={to} onChange={(e) => patch({ from: e.target.value })} />
             </label>
             <label className="audit-date">ถึง
-              <input type="date" value={to} min={from} onChange={(e) => patch({ to: e.target.value })} />
+              <DateInput value={to} min={from} onChange={(e) => patch({ to: e.target.value })} />
             </label>
             <SearchSelect value={filters.level} onChange={(e) => patch({ level: e.target.value })} aria-label="ระดับ">
               <option value="">ทุกระดับ</option>

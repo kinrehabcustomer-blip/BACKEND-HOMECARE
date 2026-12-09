@@ -5,6 +5,7 @@ import { formatBaht, formatDate, openDatePicker } from '../labels.js';
 import ConfirmButton from './ConfirmButton.jsx';
 import SearchSelect from './SearchSelect.jsx';
 import { useConfirm } from './ConfirmDialog.jsx';
+import DateInput from './DateInput.jsx';
 
 /**
  * แผงจัดการค่าจ้างของเคสหนึ่งใบ — ใช้ที่แท็บ "ปล่อยค่าจ้าง" ของหน้ารอบจ่าย
@@ -336,8 +337,7 @@ export default function CasePayPanel({ caseId, busy, run, toast }) {
                         ไม่บังคับ เพราะบางงวดปล่อยไว้ก่อนแล้วค่อยนัดวันทีหลังจริงๆ */}
                     <label>
                       นัดจ่ายวันที่
-                      <input
-                        type="date"
+                      <DateInput
                         value={due}
                         disabled={busy}
                         onClick={openDatePicker}

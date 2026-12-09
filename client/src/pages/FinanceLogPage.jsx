@@ -5,6 +5,7 @@ import { downloadCsv } from '../lib/attendanceUi.js';
 import { caseCode } from '../lib/patientCode.js';
 import ErrorBar from '../components/ErrorBar.jsx';
 import LineIcon from '../components/LineIcon.jsx';
+import DateInput from '../components/DateInput.jsx';
 
 /**
  * บันทึกการเงิน (ผู้ใช้ขอ 20 พ.ย. 2569) — แท็บในหน้าตั้งค่าระบบ · สิทธิ์ finance_logs · server: finance/log.js
@@ -144,11 +145,11 @@ export default function FinanceLogPage() {
             ))}
           </div>
           <label className="fin-date"><span className="sr-only">ตั้งแต่</span>
-            <input type="date" value={range.from} max={range.to || today} onChange={(e) => setDate('from', e.target.value)} />
+            <DateInput value={range.from} max={range.to || today} onChange={(e) => setDate('from', e.target.value)} />
           </label>
           <span className="muted">–</span>
           <label className="fin-date"><span className="sr-only">ถึง</span>
-            <input type="date" value={range.to} min={range.from} max={today} onChange={(e) => setDate('to', e.target.value)} />
+            <DateInput value={range.to} min={range.from} max={today} onChange={(e) => setDate('to', e.target.value)} />
           </label>
         </div>
       </div>

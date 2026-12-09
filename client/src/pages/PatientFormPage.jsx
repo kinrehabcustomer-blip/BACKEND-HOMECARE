@@ -10,6 +10,7 @@ import {
 import { formatPhoneInput } from '../lib/phone.js';
 import SearchSelect from '../components/SearchSelect.jsx';
 import { useConfirm, LEAVE_UNSAVED } from '../components/ConfirmDialog.jsx';
+import DateInput from '../components/DateInput.jsx';
 
 const BLANK = {
   // รหัสผู้รับบริการ KN + ปี พ.ศ. 2 หลัก + เลข 7 หลัก (กรอกเอง) — ตอนแก้คือรหัสเดิม (อาจยังเป็น PAT-xxxx)
@@ -445,7 +446,7 @@ export default function PatientFormPage() {
           <div className="grid">
             <label>ชื่อ - นามสกุล (ภาษาอังกฤษ)<input name="name_en" {...field('name_en')} /></label>
             <label>วันเกิด
-              <input type="date" name="birth_date" {...field('birth_date')} />
+              <DateInput name="birth_date" {...field('birth_date')} />
               {fieldError('birth_date')}
             </label>
             <label>อายุ (ปี)

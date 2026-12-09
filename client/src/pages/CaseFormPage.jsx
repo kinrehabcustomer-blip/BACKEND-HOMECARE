@@ -21,6 +21,7 @@ import SearchSelect from '../components/SearchSelect.jsx';
 import ProcedureNameInput from '../components/ProcedureNameInput.jsx';
 import { categoryItemNames, equipmentPrice, useCategories } from '../lib/categories.js';
 import { useConfirm, LEAVE_UNSAVED } from '../components/ConfirmDialog.jsx';
+import DateInput from '../components/DateInput.jsx';
 
 const TIERS = ['CG', 'NA', 'PN', 'RN'];
 const CATEGORY_LABELS = { daily: 'รายวัน', weekly: 'รายสัปดาห์', monthly: 'รายเดือน' };
@@ -1885,8 +1886,7 @@ export default function CaseFormPage() {
           {/* กรอกวันเริ่มแล้ววันสิ้นสุดตั้งให้ตามจำนวนวันของรูปแบบบริการ (รายวัน 1 · รายสัปดาห์ 7 · รายเดือน 30)
               แก้วันสิ้นสุดทับเองได้ · สายกายภาพ/ยังไม่เลือกรูปแบบ = ไม่ตั้งให้ */}
           <label>วันเริ่ม
-            <input
-              type="date"
+            <DateInput
               {...field('start_date')}
               onChange={(e) => {
                 const start = e.target.value;
@@ -1901,7 +1901,7 @@ export default function CaseFormPage() {
             />
             {fieldError('start_date')}
           </label>
-          <label>วันสิ้นสุด (ถ้ามี)<input type="date" {...field('end_date')} />{fieldError('end_date')}</label>
+          <label>วันสิ้นสุด (ถ้ามี)<DateInput {...field('end_date')} />{fieldError('end_date')}</label>
           <label>ค่าบริการที่ได้รับ (บาท)
             <input type="number" min="0" step="0.01" {...field('fee')} />
             {fieldError('fee')}
@@ -2149,8 +2149,7 @@ export default function CaseFormPage() {
                     />
                   </label>
                   <label>วันเริ่มคอร์ส (ถ้ามี)
-                    <input
-                      type="date" name="physio_addon_start"
+                    <DateInput name="physio_addon_start"
                       value={physioAddon.start_date}
                       onChange={(e) => setPhysioAddon((prev) => ({ ...prev, start_date: e.target.value }))}
                     />
