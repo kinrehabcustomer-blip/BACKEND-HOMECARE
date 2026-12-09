@@ -1,5 +1,5 @@
 import { sql, transaction } from '../db/index.js';
-import { ensurePackageCodes, fillMissingCodes, assertCodesFree } from '../packages/codes.js';
+import { ensurePackageCodes, fillMissingCodes, assertCodesFree, nextPhysioCode, isDuplicateCodeError } from '../packages/codes.js';
 
 const NOW = `to_char(now() AT TIME ZONE 'Asia/Bangkok', 'YYYY-MM-DD HH24:MI:SS')`;
 const COLUMNS = [
@@ -103,32 +103,40 @@ export async function createPackage(input) {
   const { next } = await sql.one(
     'SELECT COALESCE(MAX(sort_order), 0) + 1 AS next FROM physio_packages',
   );
-  const row = await sql.one(
-    `INSERT INTO physio_packages
-       (name, sessions, duration_months, original_price, special_price,
-        discount_percent, discount_amount, staff_pay, english_fee, active, note, sort_order, code)
-     VALUES (:name, :sessions, :duration_months, :original_price, :special_price,
-             :discount_percent, :discount_amount, :staff_pay, :english_fee, :active, :note, :sort_order, :code)
-     RETURNING *`,
-    {
-      name: input.name,
-      sessions: input.sessions,
-      duration_months: input.duration_months ?? null,
-      original_price: input.original_price ?? null,
-      special_price: resolveSpecialPrice(input),
-      discount_percent: input.discount_percent ?? null,
-      discount_amount: input.discount_amount ?? null,
-      staff_pay: input.staff_pay ?? null,
-      english_fee: input.english_fee ?? null,
-      active: input.active ?? true,
-      note: input.note ?? null,
-      sort_order: input.sort_order ?? next,
-      code: input.code || null, // ว่าง = ตั้ง PT-<id> ให้ข้างล่าง (ยังไม่รู้ id จนกว่าจะ INSERT)
-    },
-  );
-  if (row.code) return withComputed(row);
-  await fillMissingCodes();
-  return findPackage(row.physio_package_id);
+  const insert = (code) =>
+    sql.one(
+      `INSERT INTO physio_packages
+         (name, sessions, duration_months, original_price, special_price,
+          discount_percent, discount_amount, staff_pay, english_fee, active, note, sort_order, code)
+       VALUES (:name, :sessions, :duration_months, :original_price, :special_price,
+               :discount_percent, :discount_amount, :staff_pay, :english_fee, :active, :note, :sort_order, :code)
+       RETURNING *`,
+      {
+        name: input.name,
+        sessions: input.sessions,
+        duration_months: input.duration_months ?? null,
+        original_price: input.original_price ?? null,
+        special_price: resolveSpecialPrice(input),
+        discount_percent: input.discount_percent ?? null,
+        discount_amount: input.discount_amount ?? null,
+        staff_pay: input.staff_pay ?? null,
+        english_fee: input.english_fee ?? null,
+        active: input.active ?? true,
+        note: input.note ?? null,
+        sort_order: input.sort_order ?? next,
+        code,
+      },
+    );
+  if (input.code) return withComputed(await insert(input.code));
+
+  // ว่าง = รันเลขต่อให้ (PT-<เลขมากสุด + 1>) · สองคนกดบันทึกพร้อมกันได้เลขเดียวกัน → ตัวหลังชนดัชนี ลองเลขถัดไป
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return withComputed(await insert(await nextPhysioCode()));
+    } catch (err) {
+      if (!isDuplicateCodeError(err) || attempt >= 4) throw err;
+    }
+  }
 }
 
 export async function updatePackage(id, input) {

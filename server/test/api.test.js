@@ -382,8 +382,14 @@ if (process.env.RUN_DB_TESTS !== '1') {
     const matrix = (await get('/api/packages/matrix', MANAGER)).body;
     const rate = matrix.rates.find((r) => r.staff_tier === 'CG' && r.customer_price === 2000);
     assert.equal(rate.code, `HC-F${rate.format_id}-CG`);
+    // แพ็คกายภาพใหม่ = รันเลขต่อจาก PT-<เลข> ที่มากสุด
+    const ptMax = Math.max(0, ...(await get('/api/physio/packages', MANAGER)).body
+      .map((p) => Number(/^PT-(\d+)$/.exec(p.code ?? '')?.[1] ?? 0)));
     const fresh = await send('POST', '/api/physio/packages', { name: 'Code auto', sessions: 5, special_price: 5000 }, 201);
-    assert.equal(fresh.code, `PT-${String(fresh.physio_package_id).padStart(3, '0')}`);
+    assert.equal(fresh.code, `PT-${String(ptMax + 1).padStart(3, '0')}`);
+    const fresh2 = await send('POST', '/api/physio/packages', { name: 'Code auto 2', sessions: 5, special_price: 5000 }, 201);
+    assert.equal(fresh2.code, `PT-${String(ptMax + 2).padStart(3, '0')}`);
+    await send('DELETE', `/api/physio/packages/${fresh2.physio_package_id}`, undefined, 204);
 
     // แก้ได้ · ตัวพิมพ์ใหญ่/ขีดให้เอง · รหัสผิดรูปแบบ = 400
     const saved = await send('PATCH', '/api/packages/rates', { rates: [{ format_id: rate.format_id, grade_id: null, staff_tier: 'CG',

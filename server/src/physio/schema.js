@@ -12,7 +12,7 @@ const money = (z, msg) => z.number().nonnegative(msg).multipleOf(0.01, 'จำ�
 export const physioPackageSchema = z
   .object({
     name: z.string().trim().min(1, 'กรุณากรอกชื่อแพ็คเกจ').max(100),
-    // รหัสแพ็คเกจ (ดู packages/codes.js) — ว่าง/ไม่ส่ง = ระบบตั้ง PT-<id> ให้
+    // รหัสแพ็คเกจ (ดู packages/codes.js) — ว่าง/ไม่ส่ง = ระบบรันเลขต่อให้ (เพิ่มใหม่) / PT-<id> (ล้างรหัสตอนแก้)
     code: packageCode.optional(),
     sessions: z.number().int('จำนวนครั้งต้องเป็นจำนวนเต็ม').positive('จำนวนครั้งต้องมากกว่า 0'),
     duration_months: z

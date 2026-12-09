@@ -61,6 +61,15 @@ function preview(form) {
   };
 }
 
+/**
+ * รหัสรันถัดไป PT-<เลขมากสุด + 1> — โชว์ในช่องรหัสตอนเพิ่มแพ็คใหม่ (9 ธ.ค. 2569)
+ * สูตรเดียวกับ server (packages/codes.js · nextPhysioCode) ซึ่งเป็นตัวตั้งรหัสจริงตอนบันทึก
+ */
+const nextCodeOf = (items) => {
+  const max = Math.max(0, ...items.map((p) => Number(/^PT-(\d+)$/i.exec(p.code ?? '')?.[1] ?? 0)));
+  return `PT-${String(max + 1).padStart(3, '0')}`;
+};
+
 /** บรรทัดรองใต้ชื่อแพ็คเกจ: "10 ครั้ง · 3 เดือน" */
 const detailLine = (p) =>
   [`${p.sessions} ครั้ง`, p.duration_months && `${p.duration_months} เดือน`].filter(Boolean).join(' · ');
@@ -221,6 +230,7 @@ export default function PhysioPackagesPage() {
       {editing && (
         <PackageForm
           initial={editing}
+          autoCode={nextCodeOf(items)}
           onClose={() => setEditing(null)}
           onSaved={() => {
             setEditing(null);
@@ -233,7 +243,7 @@ export default function PhysioPackagesPage() {
 }
 
 /** ฟอร์มเพิ่ม/แก้ไข — ปุ่มบันทึกเดียว บันทึกทุกช่องพร้อมกัน */
-function PackageForm({ initial, onClose, onSaved }) {
+function PackageForm({ initial, autoCode, onClose, onSaved }) {
   const toast = useToast();
   const seePay = useCanSeeStaffPay();
   const sheetRef = useSheetSwipe(onClose); // จอแคบ: ปัดลงเพื่อปิด
@@ -251,7 +261,9 @@ function PackageForm({ initial, onClose, onSaved }) {
     english_fee: initial.english_fee ?? '',
     sessions: initial.sessions ?? '',
     note: initial.note ?? '',
-    code: initial.code ?? '',
+    // เพิ่มใหม่ = ใส่เลขรันถัดไปให้เลย (แก้เองได้)
+    // || ไม่ใช่ ?? — BLANK.code เป็น '' (ไม่ใช่ null) ถ้าใช้ ?? ช่องจะว่างแล้วเลขรันกลายเป็นแค่ตัวอย่างสีเทา
+    code: initial.code || (isNew ? autoCode : ''),
   });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
@@ -271,9 +283,11 @@ function PackageForm({ initial, onClose, onSaved }) {
     setBusy(true);
     setError(null);
     try {
+      const code = form.code.trim().toUpperCase().replace(/\s+/g, '-');
       const body = {
-        // ว่าง = ให้ระบบตั้ง PT-<id> ให้ (ตอนเพิ่มใหม่ยังไม่รู้ id)
-        code: form.code.trim().toUpperCase().replace(/\s+/g, '-'),
+        // ยังเป็นเลขรันที่ใส่ให้ (หรือว่าง) = ส่งว่าง ให้ server รันเลขล่าสุดตอนบันทึก
+        // ระหว่างเปิดฟอร์มมีคนเพิ่มแพ็คอื่นไปก่อน เลขจะไม่ชนกัน
+        code: isNew && code === autoCode ? '' : code,
         name: form.name.trim(),
         sessions: toNum(form.sessions),
         duration_months: toNum(form.duration_months),
@@ -321,11 +335,11 @@ function PackageForm({ initial, onClose, onSaved }) {
             <label className="span-2 pf-code">รหัสแพ็คเกจ
               <input
                 className="pkg-code-input" maxLength={20} spellCheck={false} autoCapitalize="characters"
+                title="ใช้ได้ A-Z, 0-9 และ - · ห้ามซ้ำกับแพ็คอื่น (รวมแพ็ค Homecare)"
                 value={form.code}
-                placeholder={isNew ? 'ว่างไว้ = ระบบตั้งให้ (PT-…)' : 'ว่างไว้ = ระบบตั้งให้ใหม่'}
+                placeholder={isNew ? autoCode : 'ว่างไว้ = ระบบตั้งให้ใหม่'}
                 onChange={(e) => set('code', e.target.value.toUpperCase())}
               />
-              <span className="form-hint muted">ใช้ได้ A-Z, 0-9 และ - · ห้ามซ้ำกับแพ็คอื่น (รวมแพ็ค Homecare)</span>
             </label>
             <label className="span-2 pf-name"><span className="kd-label">ชื่อแพ็กเกจ <span className="kd-req">*</span></span>
               <input

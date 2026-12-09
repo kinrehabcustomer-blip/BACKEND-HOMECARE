@@ -4,7 +4,8 @@ import { ApiError } from '../lib/errors.js';
 /**
  * รหัสแพ็คเกจที่คนอ่านออก (ผู้ใช้ขอ 20 พ.ย. 2569 "อยากเห็นและแก้ได้จากหน้าเว็บ")
  *
- *   กายภาพ   physio_packages.code — ตั้งต้น PT-<id 3 หลัก>          เช่น PT-006
+ *   กายภาพ   physio_packages.code — แพ็คใหม่: เลขรันต่อจากเลขมากสุด (nextPhysioCode) เช่น PT-006
+ *                                  ล้างรหัสทิ้ง/แถวเก่าที่ไม่มีรหัส: PT-<id 3 หลัก>
  *   Homecare pkg_rates.code        — ตั้งต้น HC-<รูปแบบ>-<เกรด>-<ระดับ> เช่น HC-M24N-G1-RN
  *
  * เป็นป้ายชื่อสำหรับคน ไม่ใช่ตัวเชื่อมข้อมูล — เคสยังผูกด้วย physio_package_id / (format, grade, tier) เหมือนเดิม
@@ -24,6 +25,19 @@ export const normalizeCode = (s) =>
   String(s ?? '').trim().toUpperCase().replace(/\s+/g, '-');
 
 export const physioDefaultCode = (id) => `PT-${String(id).padStart(3, '0')}`;
+
+/**
+ * รหัสรันอัตโนมัติของแพ็คกายภาพใหม่ (9 ธ.ค. 2569) — PT-<เลขมากสุดที่มีอยู่ + 1>
+ * นับจากรหัสรูปแบบ PT-<ตัวเลข> ทั้งสองตาราง · รหัสที่ตั้งเองเป็นตัวอักษร (PT-FIVE) ไม่นับ
+ * ฟอร์มหน้าเว็บคิดเลขเดียวกันจากรายการที่โหลดมา (client/src/pages/PhysioPackagesPage.jsx · nextCodeOf)
+ */
+export async function nextPhysioCode() {
+  const { n } = await sql.one(
+    `SELECT COALESCE(MAX(substring(upper(code) from '^PT-([0-9]+)$')::numeric), 0) + 1 AS n
+       FROM (SELECT code FROM physio_packages UNION ALL SELECT code FROM pkg_rates) c`,
+  );
+  return physioDefaultCode(n);
+}
 
 /**
  * ตัวย่อรูปแบบบริการ: D/W/M + ชั่วโมง (+ H = มีวันหยุด / N = ไม่มีวันหยุด สำหรับรายเดือน)
