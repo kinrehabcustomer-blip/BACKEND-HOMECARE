@@ -337,7 +337,7 @@ function PackageForm({ initial, autoCode, onClose, onSaved }) {
                 className="pkg-code-input" maxLength={20} spellCheck={false} autoCapitalize="characters"
                 title="ใช้ได้ A-Z, 0-9 และ - · ห้ามซ้ำกับแพ็คอื่น (รวมแพ็ค Homecare)"
                 value={form.code}
-                placeholder={isNew ? autoCode : 'ว่างไว้ = ระบบตั้งให้ใหม่'}
+                placeholder={isNew ? autoCode : undefined} /* ไม่มีตัวจางอธิบาย (ผู้ใช้ขอ 9 ธ.ค. 2569) — กติการหัสอยู่ใน title */
                 onChange={(e) => set('code', e.target.value.toUpperCase())}
               />
             </label>
