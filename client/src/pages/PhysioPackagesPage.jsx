@@ -106,8 +106,8 @@ export default function PhysioPackagesPage() {
           ตารางนี้มี 6 คอลัมน์ที่เป็นตัวเลขเกือบทั้งหมด บนจอ 390px ต้องปัดแนวนอนไปอ่านทีละคอลัมน์
           ซึ่งทำให้เทียบ "ราคาสุทธิ vs ตกเฉลี่ย" ของแพ็คเกจเดียวกันไม่ได้เลย ทั้งที่เป็นสองเลขที่ใช้ตัดสินใจ */}
       {/* แถบบน (คำอธิบาย + ปุ่มเพิ่ม) + ตาราง อยู่ในการ์ดใบเดียวกัน — โครงเดียวกับหน้ารายการอื่น */}
-      {/* ดีไซน์ v2 (23 พ.ย. 2569): หัว hero + ปุ่มวางบนพื้น · ตารางเป็นการ์ดของตัวเอง (admin-data.css .ad-physio) */}
-      <div className="list-card ad-physio">
+      {/* ดีไซน์ v2 (23 พ.ย. 2569): หัว hero + ปุ่มวางบนพื้น · ตารางเป็นการ์ดของตัวเอง (admin-data.css .kd-physio) */}
+      <div className="list-card kd-physio">
         <div className="toolbar">
           {/* หัวแบบ hero (ไอคอน + คำเล็ก + ชื่อตัวใหญ่) อยู่ในแถบบนของการ์ด — เข้าชุดกับหน้าแพ็คเกจ Homecare */}
           <div className="page-hero toolbar-note">
@@ -122,7 +122,7 @@ export default function PhysioPackagesPage() {
               </p>
             </div>
           </div>
-          <button className="btn primary toolbar-action" onClick={() => setEditing({ ...BLANK })}><svg className="ad-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>เพิ่มแพ็คเกจ</button>
+          <button className="btn primary toolbar-action" onClick={() => setEditing({ ...BLANK })}><svg className="kd-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>เพิ่มแพ็คเกจ</button>
         </div>
         <div className="table-wrap">
           <table className="table physio-table table-cards">
@@ -316,7 +316,7 @@ function PackageForm({ initial, onClose, onSaved }) {
           {error && <p className="error">{error}</p>}
 
           {/* ดีไซน์ v2: กริดหกส่วน — รหัส 1/3 + ชื่อ 2/3 · ครั้ง/เดือน ครึ่งต่อครึ่ง · ราคาเต็ม/ส่วนลด สามช่อง (คลาส pf-* ใน admin-data.css) */}
-          <div className="grid cols-2 ad-physio-grid">
+          <div className="grid cols-2 kd-physio-grid">
             {/* รหัสแพ็คเกจ (20 พ.ย. 2569) — ป้ายให้คนอ้างอิง เคสยังผูกกับแพ็คเดิมแม้เปลี่ยนรหัส */}
             <label className="span-2 pf-code">รหัสแพ็คเกจ
               <input
@@ -327,7 +327,7 @@ function PackageForm({ initial, onClose, onSaved }) {
               />
               <span className="form-hint muted">ใช้ได้ A-Z, 0-9 และ - · ห้ามซ้ำกับแพ็คอื่น (รวมแพ็ค Homecare)</span>
             </label>
-            <label className="span-2 pf-name"><span className="ad-label">ชื่อแพ็กเกจ <span className="ad-req">*</span></span>
+            <label className="span-2 pf-name"><span className="kd-label">ชื่อแพ็กเกจ <span className="kd-req">*</span></span>
               <input
                 value={form.name}
                 placeholder="เช่น ทดลองครั้งแรก / แพ็ค 10 ครั้ง"
@@ -335,7 +335,7 @@ function PackageForm({ initial, onClose, onSaved }) {
               />
             </label>
 
-            <label className="pf-half"><span className="ad-label">จำนวนครั้ง <span className="ad-req">*</span></span>
+            <label className="pf-half"><span className="kd-label">จำนวนครั้ง <span className="kd-req">*</span></span>
               <input
                 type="number" min="1" step="1" value={form.sessions}
                 onChange={(e) => set('sessions', e.target.value)}
@@ -350,7 +350,7 @@ function PackageForm({ initial, onClose, onSaved }) {
             </label>
 
             <hr className="pf-sep" aria-hidden="true" />
-            <label className="span-2 pf-third"><span className="ad-label">ราคาเต็ม (บาท) <span className="ad-req">*</span></span>
+            <label className="span-2 pf-third"><span className="kd-label">ราคาเต็ม (บาท) <span className="kd-req">*</span></span>
               <input
                 type="number" min="0" step="100" value={form.original_price}
                 onChange={(e) => set('original_price', e.target.value)}

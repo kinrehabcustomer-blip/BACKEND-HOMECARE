@@ -73,7 +73,7 @@ function RateCell({ tier, editing, rate, draft, changed, onPatch, seePay }) {
         <td className={`rate-off${mark}`} data-tier={tier}>
           <span className="rate-off-label">ให้บริการไม่ได้</span>
           <button type="button" className="btn tiny rate-open-btn" onClick={() => onPatch({ available: true })}>
-            <svg className="ad-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>เปิดช่องนี้
+            <svg className="kd-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>เปิดช่องนี้
           </button>
         </td>
       );
@@ -455,7 +455,7 @@ export default function PackagesPage() {
     <PageRefresh onRefresh={reload} busy={loading}>
       {/* ทั้งหน้าอยู่ในการ์ดขาวใบเดียวชิดขอบ (ธีมเดียวกับหน้ารายการอื่น) — แถบบนสุด = หัวแบบ hero + ปุ่ม
           ตารางเรทแต่ละกลุ่มยังเป็นรูปแบบเดิม แค่คั่นกันด้วยเส้นแทนการลอยบนพื้นครีม */}
-      <div className="list-card packages-card ad-pkg">
+      <div className="list-card packages-card kd-pkg">
       <div className="toolbar">
         {/* หัวแบบเดียวกับหัวปฏิทิน: ไอคอนในกรอบสีทองอ่อน + คำเล็กด้านบน + ชื่อหน้าตัวใหญ่ */}
         <div className="page-hero toolbar-note">
@@ -491,7 +491,7 @@ export default function PackagesPage() {
                 <LineIcon name={managing ? 'close' : 'settings'} />
                 {managing ? 'ปิดการจัดการ' : 'จัดการเกรด/รูปแบบ'}
               </button>
-              <button className="btn primary" onClick={startEdit}><svg className="ad-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z" /><path d="m13.5 6.5 4 4" /></svg>แก้ไขราคา</button>
+              <button className="btn primary" onClick={startEdit}><svg className="kd-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z" /><path d="m13.5 6.5 4 4" /></svg>แก้ไขราคา</button>
             </>
           )}
         </div>
@@ -634,7 +634,7 @@ function ManagePanel({ matrix, onChanged, setError }) {
           </div>
           <div className="set-card-tools">
             <button type="button" className="btn tiny set-add-btn" disabled={busy} onClick={() => setAddingGrade((v) => !v)}>
-              <svg className="ad-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>เพิ่มเกรด
+              <svg className="kd-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>เพิ่มเกรด
             </button>
           </div>
         </header>
@@ -690,7 +690,7 @@ function ManagePanel({ matrix, onChanged, setError }) {
           </div>
           <div className="set-card-tools">
             <button type="button" className="btn tiny set-add-btn" disabled={busy} onClick={() => setAddingFormat((v) => !v)}>
-              <svg className="ad-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>เพิ่มรูปแบบ
+              <svg className="kd-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>เพิ่มรูปแบบ
             </button>
           </div>
         </header>

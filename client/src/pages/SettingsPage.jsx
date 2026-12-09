@@ -167,9 +167,9 @@ export default function SettingsPage() {
         <SettingsPaneHead title="การแสดงผล" desc="ธีมของหน้าจอ — จำไว้ในเครื่องนี้ เปลี่ยนแล้วมีผลทั้งระบบทันที" />
         {/* ดีไซน์ v2: จอคอม = การ์ดตัวอย่างหน้าจอสองใบ (สว่าง/กลางคืน) · มือถือ = ไอคอน + ปุ่มคู่เต็มกว้าง
             ปุ่มสองตัวเดิม (onClick เดิม) — ตัวอย่างหน้าจอเป็น span ตกแต่ง aria-hidden · ตัวที่เลือกอยู่บอกด้วย aria-pressed */}
-        <section className="set-card ad-theme-card">
+        <section className="set-card kd-theme-card">
           <div className="setting-row">
-            <span className="ad-theme-ico" aria-hidden="true"><LineIcon name="moon" /></span>
+            <span className="kd-theme-ico" aria-hidden="true"><LineIcon name="moon" /></span>
             <div>
               <strong>โหมดกลางคืน</strong>
               <p className="muted">พื้นหลังเข้ม สบายตาเวลาใช้งานในที่แสงน้อย</p>
@@ -177,18 +177,18 @@ export default function SettingsPage() {
             {/* สลับสว่าง/มืด — ปุ่มคู่ให้เห็นชัดว่าตอนนี้อยู่โหมดไหน */}
             <div className="theme-toggle">
               <button className={`btn ${theme === 'light' ? 'primary' : ''}`} aria-pressed={theme === 'light'} onClick={() => changeTheme('light')}>
-                <span className="ad-theme-preview is-light" aria-hidden="true"><i /><i /><i /><i /><b /></span>
-                <span className="ad-theme-label"><LineIcon name="sun" />สว่าง</span>
-                <span className="ad-theme-on" aria-hidden="true"><LineIcon name="check" />ใช้อยู่</span>
+                <span className="kd-theme-preview is-light" aria-hidden="true"><i /><i /><i /><i /><b /></span>
+                <span className="kd-theme-label"><LineIcon name="sun" />สว่าง</span>
+                <span className="kd-theme-on" aria-hidden="true"><LineIcon name="check" />ใช้อยู่</span>
               </button>
               <button className={`btn ${theme === 'dark' ? 'primary' : ''}`} aria-pressed={theme === 'dark'} onClick={() => changeTheme('dark')}>
-                <span className="ad-theme-preview is-dark" aria-hidden="true"><i /><i /><i /><i /><b /></span>
-                <span className="ad-theme-label"><LineIcon name="moon" />กลางคืน</span>
-                <span className="ad-theme-on" aria-hidden="true"><LineIcon name="check" />ใช้อยู่</span>
+                <span className="kd-theme-preview is-dark" aria-hidden="true"><i /><i /><i /><i /><b /></span>
+                <span className="kd-theme-label"><LineIcon name="moon" />กลางคืน</span>
+                <span className="kd-theme-on" aria-hidden="true"><LineIcon name="check" />ใช้อยู่</span>
               </button>
             </div>
           </div>
-          <p className="ad-theme-note">
+          <p className="kd-theme-note">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8h.01" /></svg>
             เลือกแล้วเปลี่ยนทันที ไม่ต้องกดบันทึก — จำไว้เฉพาะเครื่องนี้
           </p>
@@ -235,7 +235,7 @@ export default function SettingsPage() {
 
   return (
     <>
-      <header className="page-head ad-head">
+      <header className="page-head kd-head">
         <div>
           <h1>ตั้งค่า</h1>
           <p className="muted">ปรับแต่งการแสดงผล ความปลอดภัยของบัญชี และดูวิธีใช้งาน</p>

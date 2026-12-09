@@ -72,7 +72,7 @@ export default function ReviewsPage() {
   return (
     <PageRefresh onRefresh={load} busy={loading}>
       {/* ดีไซน์ v2 (23 พ.ย. 2569): หัวหน้าบนจอคอม · มือถือซ่อนแบบ sr-only เหมือนเดิม (การ์ดสรุปเป็นส่วนบนสุด) */}
-      <header className="page-head ad-head ad-head-list">
+      <header className="page-head kd-head kd-head-list">
         <div>
           <h1>คะแนนประเมินจากญาติ</h1>
           <p className="muted">แบบประเมินนี้เปิดใช้กับพนักงานที่ออกไปดูแลผู้รับบริการ — CG, NA, PN, RN และสายบำบัด</p>
@@ -82,7 +82,7 @@ export default function ReviewsPage() {
       {error && <p className="error">{error}</p>}
 
       {/* สรุปตัวเลข + ตาราง อยู่ในการ์ดขาวใบเดียว (โครงเดียวกับหน้าการมาทำงาน — ดู .reviews-card) */}
-      <div className="list-card reviews-card ad-reviews">
+      <div className="list-card reviews-card kd-reviews">
         {/* is-static — ช่องตัวเลขพวกนี้กดไม่ได้ ต้องไม่เปลี่ยนสีตอนเอาเมาส์ชี้ ไม่งั้นหลอกว่ากดได้ */}
         <div className="tiles review-tiles">
           <div className="tile is-static">
@@ -99,7 +99,7 @@ export default function ReviewsPage() {
             <span className="tile-label">มีคะแนนแล้ว</span>
             <span className="tile-value">{rated.length} <span className="tile-frac">จาก {rows.length} คน</span></span>
             {/* แถบสัดส่วนคนที่มีคะแนนแล้ว — ตกแต่ง (ตัวเลขอยู่ข้างบนแล้ว) */}
-            <span className="ad-tile-bar" aria-hidden="true">
+            <span className="kd-tile-bar" aria-hidden="true">
               <span style={{ width: `${rows.length ? Math.round((rated.length / rows.length) * 100) : 0}%` }} />
             </span>
           </div>

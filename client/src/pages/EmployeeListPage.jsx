@@ -139,7 +139,7 @@ export default function EmployeeListPage() {
     <PageRefresh onRefresh={() => setReloadKey((k) => k + 1)} busy={loading}>
       {/* ดีไซน์ v2 (23 พ.ย. 2569): หัวหน้าบนจอคอม (ชื่อ + คำอธิบาย) · มือถือซ่อนแบบ sr-only เหมือนเดิม (admin-data.css)
           ปุ่มเพิ่มยังอยู่ในแถบตัวกรองเหมือนเดิม — CSS ยกไปวางมุมขวาของหัวนี้ */}
-      <header className="page-head ad-head ad-head-list">
+      <header className="page-head kd-head kd-head-list">
         <div>
           <h1>พนักงาน</h1>
           <p className="muted">แตะแถวเพื่อดูประวัติพนักงาน</p>
@@ -147,7 +147,7 @@ export default function EmployeeListPage() {
       </header>
 
       {/* แถบตัวกรอง + ตาราง อยู่ในการ์ดใบเดียวกัน (จอเล็กแยกกลับเป็นแถบตัวกรอง + การ์ดรายแถว — ดู .list-card) */}
-      <div className="list-card ad-list">
+      <div className="list-card kd-list">
         {/* แถบค้นหา + ตัวกรอง — บนมือถือ dropdown ย้ายไปอยู่ในแผ่น "ตัวกรอง" (ดู FilterBar) */}
         <FilterBar
           search={<input
