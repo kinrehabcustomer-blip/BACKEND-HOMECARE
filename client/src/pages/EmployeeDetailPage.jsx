@@ -82,6 +82,21 @@ export default function EmployeeDetailPage() {
     }
   }
 
+  /* รีเซ็ตรหัสผ่าน (11 ธ.ค. 2569) — คนที่ลืมรหัสและไม่มีอีเมล/ไม่ผูก LINE เดิมกลับเข้าไม่ได้เลย */
+  const [resetDone, setResetDone] = useState(null);
+  const [resetError, setResetError] = useState(null);
+  async function handleResetPassword() {
+    setResetError(null);
+    try {
+      const r = await api.resetEmployeePassword(id);
+      setResetDone(r.password);
+    } catch (err) {
+      setResetError(err.message);
+    }
+  }
+  const isSelf = user?.employee_id === employee?.employee_id;
+  const accountOpen = employee && !['resigned', 'suspended'].includes(employee.status);
+
   async function handleDelete() {
     await api.deleteEmployee(id);
     navigate('/employees');
@@ -194,6 +209,27 @@ export default function EmployeeDetailPage() {
             )}
             {lineCodeError && <span style={{ display: 'block', color: '#b42318' }}>{lineCodeError}</span>}
           </Row>
+          {!isSelf && accountOpen && (
+            <Row label="รหัสผ่าน">
+              <ConfirmButton
+                className="btn tiny"
+                title={`รีเซ็ตรหัสผ่านของ ${employee.first_name}?`}
+                detail={`รหัสผ่านกลับเป็น 12345678 — เข้าระบบด้วย ${employee.employee_id} แล้วระบบบังคับให้ตั้งรหัสใหม่ทันที · เครื่องที่เข้าค้างไว้จะถูกออกจากระบบ · ถ้าลองผิดจนถูกล็อก จะปลดให้ด้วย`}
+                confirmLabel="รีเซ็ตรหัสผ่าน"
+                cancelLabel="ยกเลิก"
+                danger={false}
+                onConfirm={handleResetPassword}
+              >
+                รีเซ็ตรหัสผ่าน
+              </ConfirmButton>
+              {resetDone && (
+                <span style={{ display: 'block', marginTop: 6 }}>
+                  รีเซ็ตแล้ว — ให้ {employee.first_name} เข้าด้วย <b className="mono">{employee.employee_id}</b> + รหัส <b className="mono">{resetDone}</b> แล้วตั้งรหัสใหม่
+                </span>
+              )}
+              {resetError && <span style={{ display: 'block', color: '#b42318' }}>{resetError}</span>}
+            </Row>
+          )}
         </section>
       </div>
 

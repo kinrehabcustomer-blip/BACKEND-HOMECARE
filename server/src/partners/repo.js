@@ -227,6 +227,14 @@ export async function createPerson(partnerId, input, { asLead = false } = {}) {
 }
 
 /** แก้คนในทีม — ชื่อ/เบอร์/ตำแหน่ง · ปิดบัญชี (resigned) / เปิดคืน (active) · เฉพาะคนของบริษัทตัวเอง */
+/** คนของบริษัทนี้ (ไม่ใช่ของบริษัทนี้ = 404 เหมือนไม่มี) — ใช้ตรวจก่อนรีเซ็ตรหัสผ่าน */
+export async function personOf(partnerId, employeeId) {
+  await ensurePartnerSchema();
+  const person = await sql.one('SELECT employee_id, position, status, partner_id FROM employees WHERE employee_id = :id', { id: employeeId });
+  if (!person || person.partner_id !== partnerId) throw new ApiError(404, 'ไม่พบคนนี้ในทีม');
+  return person;
+}
+
 export async function updatePerson(partnerId, employeeId, input, { allowLead = false } = {}) {
   await ensurePartnerSchema();
   const person = await sql.one('SELECT employee_id, position, status, partner_id FROM employees WHERE employee_id = :id', { id: employeeId });

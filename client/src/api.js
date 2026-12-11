@@ -256,6 +256,8 @@ export const api = {
   deleteEmployee: (id) => request(`/employees/${id}?hard=true`, { method: 'DELETE' }),
   // ปลด LINE ที่ผูกไว้ (เข้าระบบด้วย LINE) — เจ้าตัวต้อง login รหัสผ่าน 1 ครั้งเพื่อผูกใหม่
   unlinkEmployeeLine: (id) => request(`/employees/${id}/line`, { method: 'DELETE' }),
+  /** รีเซ็ตรหัสผ่านเป็นรหัสเริ่มต้น (11 ธ.ค. 2569) — เข้าแล้วถูกบังคับตั้งใหม่ · เซสชันเดิมถูกตัด */
+  resetEmployeePassword: (id) => request(`/employees/${id}/reset-password`, { method: 'POST' }),
   // ออกรหัสผูก LINE 6 หลัก — เจ้าตัวพิมพ์รหัสใน LINE @kinjobs แล้วผูกทันที ไม่ต้องใช้รหัสผ่าน (คืน { code, expires_at })
   createEmployeeLineCode: (id) => request(`/employees/${id}/line-code`, { method: 'POST' }),
 
@@ -365,6 +367,8 @@ export const api = {
   partnerPeople: (id) => request(`/partners/${id}/people`),
   createPartnerLead: (id, body) => request(`/partners/${id}/leads`, { method: 'POST', body }),
   updatePartnerPerson: (id, employeeId, body) => request(`/partners/${id}/people/${employeeId}`, { method: 'PATCH', body }),
+  /** รีเซ็ตรหัสผ่านหัวหน้าพาร์ทเนอร์เป็นรหัสเริ่มต้น (เข้าแล้วถูกบังคับตั้งใหม่) */
+  resetPartnerPassword: (id, employeeId) => request(`/partners/${id}/people/${employeeId}/reset-password`, { method: 'POST' }),
   partnerAttention: () => request('/partners/attention'),
   partnersSummary: (month) => request(`/partners/summary?month=${month}`),
   partnerSummaryAdmin: (id, month) => request(`/partners/${id}/summary?month=${month}`),

@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { ApiError, asyncRoute } from '../lib/errors.js';
-import { can, canSeeStaffPay, requirePermission } from '../lib/auth.js';
+import { can, canSeeStaffPay, requirePermission, resetToDefaultPassword, DEFAULT_PASSWORD } from '../lib/auth.js';
 import { ensureAssignable } from '../cases/routes.js';
 import { decodeImage, imageSchema } from '../employees/schema.js';
 import * as repo from './repo.js';
@@ -139,6 +139,15 @@ adminPartnersRouter.post('/:id/leads', office, asyncRoute(async (req, res) => {
 
 adminPartnersRouter.patch('/:id/people/:employeeId', office, asyncRoute(async (req, res) => {
   res.json(await repo.updatePerson(intId.parse(req.params.id), req.params.employeeId, personPatch.parse(req.body ?? {}), { allowLead: true }));
+}));
+
+/** รีเซ็ตรหัสผ่านหัวหน้าพาร์ทเนอร์เป็นรหัสเริ่มต้น (11 ธ.ค. 2569) — เข้าแล้วถูกบังคับตั้งรหัสใหม่ · พนักงานพาร์ทเนอร์ไม่ได้เข้าระบบ */
+adminPartnersRouter.post('/:id/people/:employeeId/reset-password', office, asyncRoute(async (req, res) => {
+  const person = await repo.personOf(intId.parse(req.params.id), req.params.employeeId);
+  if (person.position !== 'partner_lead') throw new ApiError(400, 'พนักงานของพาร์ทเนอร์ไม่ได้เข้าระบบ — รีเซ็ตได้เฉพาะบัญชีหัวหน้า');
+  if (person.status !== 'active') throw new ApiError(400, 'บัญชีนี้ถูกปิดอยู่ — เปิดบัญชีก่อนจึงจะรีเซ็ตรหัสผ่านได้');
+  await resetToDefaultPassword(person.employee_id);
+  res.json({ ok: true, password: DEFAULT_PASSWORD });
 }));
 
 adminPartnersRouter.get('/:id/summary', officeOrPayroll, seePay, asyncRoute(async (req, res) => {

@@ -137,6 +137,26 @@ export async function markDefaultPassword(employee, plain = null) {
   return uses;
 }
 
+/**
+ * แอดมินรีเซ็ตรหัสผ่านให้ = กลับเป็นรหัสเริ่มต้น (ผู้ใช้ขอ 11 ธ.ค. 2569 — คนที่ไม่มีอีเมล/ไม่ผูก LINE แล้วลืมรหัส
+ * เดิมไม่มีทางกลับเข้าได้เลย) · route ตรวจสิทธิ์/ตัวบัญชีก่อนเรียก
+ *   uses_default_password = TRUE → เข้าได้ด้วย 12345678 แต่ทุกเส้นใน /api ถูกปิดจนกว่าจะตั้งรหัสใหม่ (requirePasswordChanged)
+ *   password_changed_at = now() → เซสชันเดิมทุกใบถูกตัด (requireAuth เทียบกับ iat_ms)
+ *   ล้างตัวนับรหัสผิดของบัญชีนี้ — คนที่ลองจนโดนล็อก 15 นาทีเข้าได้ทันที
+ */
+export async function resetToDefaultPassword(employeeId) {
+  await ensureDefaultPasswordColumn();
+  const updated = await sql.run(
+    `UPDATE employees
+        SET password_hash = :hash, uses_default_password = TRUE, must_change_password = FALSE,
+            temp_password_encrypted = NULL, password_changed_at = :at
+      WHERE employee_id = :id`,
+    { hash: await hashPassword(DEFAULT_PASSWORD), id: employeeId, at: new Date() },
+  );
+  if (!updated) throw new ApiError(404, 'ไม่พบบัญชีนี้');
+  await sql.run('DELETE FROM login_failures WHERE email_key = lower(:k)', { k: `emp:${employeeId}` }).catch(() => {});
+}
+
 export function signToken(employee) {
   return jwt.sign(
     // role ใน token เป็นแค่ข้อมูลประกอบ — การตัดสินสิทธิ์จริงเช็คตำแหน่งสดจาก DB (ดู requireAdmin)

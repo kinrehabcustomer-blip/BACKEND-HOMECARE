@@ -390,6 +390,15 @@ function PartnerPeople({ partner, onChange }) {
       setBusy(false);
     }
   };
+  /* รีเซ็ตรหัสผ่านหัวหน้า (11 ธ.ค. 2569) — หัวหน้าไม่มีอีเมล/LINE ลืมรหัสแล้วกลับเข้าเองไม่ได้ */
+  const resetPassword = async (p) => {
+    try {
+      const r = await api.resetPartnerPassword(partner.partner_id, p.employee_id);
+      toast(`รีเซ็ตรหัสผ่านแล้ว — ${p.first_name} เข้าด้วย ${p.employee_id} + รหัส ${r.password} แล้วตั้งรหัสใหม่ทันที`);
+    } catch (err) {
+      setError(err.message);
+    }
+  };
   const setStatus = async (p, status) => {
     try {
       await api.updatePartnerPerson(partner.partner_id, p.employee_id, { status });
@@ -413,6 +422,11 @@ function PartnerPeople({ partner, onChange }) {
                   <b>{p.first_name} {p.last_name}</b>
                   <span className="muted"> · {POSITION_LABELS[p.position] ?? p.position} · <span className="mono">{p.employee_id}</span>{p.phone ? ` · ${p.phone}` : ''}</span>
                 </span>
+                {on && p.position === 'partner_lead' && (
+                  <ConfirmButton className="btn tiny" title={`รีเซ็ตรหัสผ่านของ ${p.first_name}?`}
+                    detail={`รหัสผ่านกลับเป็น 12345678 — เข้าระบบด้วย ${p.employee_id} แล้วระบบบังคับให้ตั้งรหัสใหม่ทันที · เครื่องที่เข้าค้างไว้จะถูกออกจากระบบ`}
+                    confirmLabel="รีเซ็ตรหัสผ่าน" cancelLabel="ยกเลิก" danger={false} onConfirm={() => resetPassword(p)}>รีเซ็ตรหัสผ่าน</ConfirmButton>
+                )}
                 {on ? (
                   <ConfirmButton className="btn tiny" title={`ปิดบัญชี ${p.first_name}?`} detail="เข้าระบบไม่ได้อีก · เปิดคืนได้ภายหลัง"
                     confirmLabel="ปิดบัญชี" cancelLabel="ไม่ปิด" onConfirm={() => setStatus(p, 'resigned')}>ปิดบัญชี</ConfirmButton>

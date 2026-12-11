@@ -6350,4 +6350,71 @@ if (process.env.RUN_DB_TESTS !== '1') {
       assert.deepEqual(night.map((p) => [p.planned_start, p.clash]), [['15:00', false], ['21:00', true]]);
     });
   });
+
+  /* ---------- แอดมินรีเซ็ตรหัสผ่านเป็นรหัสเริ่มต้น (lib/auth.js resetToDefaultPassword · 11 ธ.ค. 2569) ---------- */
+  describe('รีเซ็ตรหัสผ่าน: พนักงาน + หัวหน้าพาร์ทเนอร์ · เข้าด้วยรหัสเริ่มต้นแล้วถูกบังคับตั้งใหม่', () => {
+    async function send(method, path, body, who) {
+      const res = await fetch(`${base}${path}`, {
+        method,
+        headers: { 'content-type': 'application/json', ...(who ? { cookie: `${COOKIE_NAME}=${signToken(who)}` } : {}) },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+      const text = await res.text();
+      let data;
+      try { data = JSON.parse(text); } catch { data = text; }
+      return { status: res.status, body: data, cookie: res.headers.get('set-cookie') };
+    }
+    const login = (id, password) => send('POST', '/api/auth/login', { email: id, password });
+
+    test('ลืมรหัส → แอดมินรีเซ็ต → เข้าได้ด้วย 12345678 + ต้องตั้งรหัสใหม่ · ปลดล็อกรหัสผิด · ตัดเซสชันเดิม · สิทธิ์', async () => {
+      const id = 'EMP-0061';
+      await sql.run(
+        `INSERT INTO employees (employee_id, first_name, last_name, position, email, status, password_hash, uses_default_password)
+         VALUES (:id, 'Forgot', 'Pw', 'caregiver', :id || '@example.invalid', 'active', :h, FALSE)`,
+        { id, h: await hashPassword('My-own-pass-99') },
+      );
+      assert.equal((await login(id, '12345678')).status, 401, 'เปลี่ยนรหัสไปแล้ว รหัสเริ่มต้นใช้ไม่ได้');
+      const oldSession = emp(id, 'caregiver');
+      for (let i = 0; i < 3; i++) await login(id, 'wrong-guess');
+
+      // คนไม่มีสิทธิ์รีเซ็ตไม่ได้ · รีเซ็ตตัวเองไม่ได้
+      assert.equal((await send('POST', `/api/employees/${id}/reset-password`, undefined, FIELD)).status, 403);
+      assert.equal((await send('POST', `/api/employees/${MANAGER.employee_id}/reset-password`, undefined, MANAGER)).status, 400);
+
+      const r = await send('POST', `/api/employees/${id}/reset-password`, undefined, MANAGER);
+      assert.equal(r.status, 200, JSON.stringify(r.body));
+      assert.equal(r.body.password, '12345678');
+      assert.equal((await sql.one(`SELECT count(*)::int AS n FROM login_failures WHERE email_key = lower(:k)`, { k: `emp:${id}` })).n, 0, 'ปลดตัวนับรหัสผิด');
+
+      const ok = await login(id, '12345678');
+      assert.equal(ok.status, 200, JSON.stringify(ok.body));
+      assert.equal(ok.body.must_change_password, true, 'ต้องตั้งรหัสใหม่ก่อนใช้งาน');
+      assert.equal((await login(id, 'My-own-pass-99')).status, 401, 'รหัสเดิมใช้ไม่ได้แล้ว');
+      // เซสชันที่ออกก่อนรีเซ็ตถูกตัด (token เก่า iat ก่อน password_changed_at)
+      await sql.run(`UPDATE employees SET password_changed_at = now() + interval '1 second' WHERE employee_id = :id`, { id });
+      assert.equal((await send('GET', '/api/my/today', undefined, oldSession)).status, 401);
+
+      // บัญชีปิดแล้วรีเซ็ตไม่ได้
+      await sql.run(`UPDATE employees SET status = 'resigned' WHERE employee_id = :id`, { id });
+      assert.equal((await send('POST', `/api/employees/${id}/reset-password`, undefined, MANAGER)).status, 400);
+
+      // หัวหน้าพาร์ทเนอร์: รีเซ็ตที่หน้าพาร์ทเนอร์ · พนักงานพาร์ทเนอร์ (ไม่ได้เข้าระบบ) = 400 · บริษัทอื่น = 404
+      const pid = (await sql.one(`INSERT INTO partners (name, rate_per_visit) VALUES ('รีเซ็ต พาร์ทเนอร์', 100) RETURNING partner_id`)).partner_id;
+      const lead = await send('POST', `/api/partners/${pid}/leads`, { first_name: 'Lead', last_name: 'Reset' }, MANAGER);
+      assert.equal(lead.status, 201, JSON.stringify(lead.body));
+      const leadId = lead.body.employee_id;
+      await sql.run(`UPDATE employees SET password_hash = :h, uses_default_password = FALSE WHERE employee_id = :id`,
+        { id: leadId, h: await hashPassword('Lead-own-pass-1') });
+      assert.equal((await send('POST', `/api/employees/${leadId}/reset-password`, undefined, MANAGER)).status, 404, 'คนของพาร์ทเนอร์ไม่อยู่ในระบบพนักงาน — ทำที่หน้าพาร์ทเนอร์');
+      assert.equal((await send('POST', `/api/partners/${pid + 999}/people/${leadId}/reset-password`, undefined, MANAGER)).status, 404);
+      const lr = await send('POST', `/api/partners/${pid}/people/${leadId}/reset-password`, undefined, MANAGER);
+      assert.equal(lr.status, 200, JSON.stringify(lr.body));
+      const leadLogin = await login(leadId, '12345678');
+      assert.equal(leadLogin.status, 200, JSON.stringify(leadLogin.body));
+      assert.equal(leadLogin.body.must_change_password, true);
+      await sql.run(`INSERT INTO employees (employee_id, first_name, last_name, position, status, partner_id)
+                     VALUES ('EMP-0062', 'Staff', 'P', 'caregiver', 'active', :pid)`, { pid });
+      assert.equal((await send('POST', `/api/partners/${pid}/people/EMP-0062/reset-password`, undefined, MANAGER)).status, 400);
+    });
+  });
 }

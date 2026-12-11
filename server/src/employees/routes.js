@@ -18,7 +18,7 @@ import {
 } from './schema.js';
 import { ApiError, asyncRoute, notFound } from '../lib/errors.js';
 import { sql } from '../db/index.js';
-import { canSeeStaffPay, BLOCKED_STATUSES, can } from '../lib/auth.js';
+import { canSeeStaffPay, BLOCKED_STATUSES, can, resetToDefaultPassword, DEFAULT_PASSWORD } from '../lib/auth.js';
 import { keysFor } from '../lib/permissions.js';
 import { ensureLineColumn, ensureLinkCodeTables, hashLinkCode, LINK_CODE_TTL_HOURS } from '../lib/lineBridge.js';
 import { randomInt } from 'node:crypto';
@@ -249,6 +249,25 @@ employeesRouter.delete(
     await ensureLineColumn();
     await sql.run('UPDATE employees SET line_user_id = NULL WHERE employee_id = :id', { id: req.params.id });
     res.json({ ok: true });
+  }),
+);
+
+/**
+ * รีเซ็ตรหัสผ่านเป็นรหัสเริ่มต้น (ผู้ใช้ขอ 11 ธ.ค. 2569) — คนที่ลืมรหัสและไม่มีอีเมล/ไม่ผูก LINE เดิมกลับเข้าไม่ได้เลย
+ * เจ้าตัวเข้าด้วยรหัสเริ่มต้นแล้วถูกบังคับตั้งรหัสใหม่ทันที · เซสชันเดิมถูกตัด · กติกาสิทธิ์เดียวกับแก้บัญชี (ensureCanManageTarget)
+ * รีเซ็ตของตัวเองไม่ได้ (ใช้ "เปลี่ยนรหัสผ่าน" ในตั้งค่า) · คนของพาร์ทเนอร์ทำที่ตั้งค่าระบบ › พาร์ทเนอร์
+ */
+employeesRouter.post(
+  '/:id/reset-password',
+  asyncRoute(async (req, res) => {
+    ensureCanManageTarget(req, req.employee);
+    if (req.employee.employee_id === req.user.employee_id) {
+      throw new ApiError(400, 'รีเซ็ตรหัสของตัวเองไม่ได้ — เปลี่ยนรหัสผ่านได้ที่เมนูตั้งค่า');
+    }
+    if (BLOCKED_STATUSES[req.employee.status]) throw new ApiError(400, 'บัญชีนี้ถูกปิดอยู่ — เปิดบัญชีก่อนจึงจะรีเซ็ตรหัสผ่านได้');
+    if (req.employee.partner_id) throw new ApiError(400, 'บัญชีของพาร์ทเนอร์ — รีเซ็ตได้ที่ตั้งค่าระบบ › พาร์ทเนอร์');
+    await resetToDefaultPassword(req.employee.employee_id);
+    res.json({ ok: true, password: DEFAULT_PASSWORD });
   }),
 );
 
