@@ -20,7 +20,8 @@ export const CASE_STATUSES = ['unassigned', 'assigned', 'in_progress', 'closed',
 /* สถานะที่แสดงของเคสที่จับคู่แล้ว — คิดจากวันเริ่ม/วันสิ้นสุดที่กรอก ไม่ได้กดปุ่มเริ่มเอง (ดร.ธงชัย 28 ต.ค. 2569)
    ไม่ใช่สถานะใน DB (assigned/in_progress ยังอยู่เหมือนเดิม — server หลายจุดใช้สองค่านี้ร่วมกัน)
    เกณฑ์อยู่ที่ CASE_STAGE_SQL ใน cases/repo.js · ฝั่งหน้าเว็บคือ caseStage ใน client/src/labels.js */
-export const CASE_STAGES = ['pending_start', 'active', 'awaiting_close'];
+/* partner = ยังไม่มีพนักงาน KIN แต่ส่งนัดให้บริษัทพาร์ทเนอร์แล้ว (11 ธ.ค. 2569) — ไม่นับเป็น "ยังไม่จับคู่พนักงาน" */
+export const CASE_STAGES = ['partner', 'pending_start', 'active', 'awaiting_close'];
 
 // วันที่ต้องมีอยู่จริงในปฏิทิน ไม่ใช่แค่รูปแบบถูก (2026-02-31 เคยผ่านได้ — ดู lib/dates.js)
 const date = zodDate(z);

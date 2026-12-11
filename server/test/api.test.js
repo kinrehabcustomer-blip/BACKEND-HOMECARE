@@ -6417,4 +6417,36 @@ if (process.env.RUN_DB_TESTS !== '1') {
       assert.equal((await send('POST', `/api/partners/${pid}/people/EMP-0062/reset-password`, undefined, MANAGER)).status, 400);
     });
   });
+
+  /* ---------- สถานะเคส "ส่งให้พาร์ทเนอร์" (11 ธ.ค. 2569) ---------- */
+  describe('สถานะเคส ส่งให้พาร์ทเนอร์', () => {
+    test('เคสไม่มีพนักงาน KIN แต่มีนัดส่งพาร์ทเนอร์ = partner_name · ตัวกรอง partner · ไม่นับในยังไม่จับคู่/กระดิ่ง', async () => {
+      const call = async (path) => {
+        const res = await fetch(`${base}${path}`, { headers: { cookie: `${COOKIE_NAME}=${signToken(MANAGER)}` } });
+        return res.json();
+      };
+      const pid = (await sql.one(`INSERT INTO partners (name, rate_per_visit) VALUES ('บ.ส่งงาน', 100) RETURNING partner_id`)).partner_id;
+      const mk = async (name) => (await sql.one(
+        `INSERT INTO cases (case_id, title, case_type, client_name, status) VALUES (:id, 't', 'other', :n, 'unassigned') RETURNING case_id`,
+        { id: `KN69P${Math.floor(Math.random() * 1e6)}`, n: name })).case_id;
+      const sent = await mk('Sent to partner');
+      const plain = await mk('No one yet');
+      await sql.run(`INSERT INTO case_visits (case_id, visit_date, partner_id, partner_status) VALUES (:id, '2099-01-01', :pid, 'pending')`, { id: sent, pid });
+      const before = (await call('/api/notify/alerts')).groups.cases.unassigned;
+
+      const ids = (rows) => (rows.data ?? rows).map((r) => r.case_id);
+      const partnerList = await call(`/api/cases?status=partner&per_page=100&q=${encodeURIComponent('Sent to partner')}`);
+      assert.ok(ids(partnerList).includes(sent));
+      assert.ok(!ids(partnerList).includes(plain));
+      assert.ok(ids(await call(`/api/cases?status=unassigned&q=${encodeURIComponent('No one yet')}`)).includes(plain));
+      assert.ok(!ids(await call(`/api/cases?status=unassigned&q=${encodeURIComponent('Sent to partner')}`)).includes(sent), 'ส่งพาร์ทเนอร์แล้วไม่ใช่ "ยังไม่จับคู่พนักงาน"');
+      assert.equal((await call(`/api/cases/${sent}`)).partner_name, 'บ.ส่งงาน');
+      assert.equal((await call(`/api/cases/${plain}`)).partner_name, null);
+
+      // นัดของพาร์ทเนอร์ถูกยกเลิกหมด = กลับเป็นยังไม่จับคู่ (กระดิ่งนับเพิ่ม 1)
+      await sql.run(`UPDATE case_visits SET status = 'cancelled' WHERE case_id = :id`, { id: sent });
+      assert.equal((await call('/api/notify/alerts')).groups.cases.unassigned, before + 1);
+      assert.equal((await call(`/api/cases/${sent}`)).partner_name, null);
+    });
+  });
 }

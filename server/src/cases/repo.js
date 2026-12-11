@@ -236,6 +236,10 @@ const SELECT_CASE = `
           JOIN employees te ON te.employee_id = t.employee_id
           WHERE t.case_id = c.case_id) AS team_names,
          (SELECT COUNT(*)::int FROM case_team t WHERE t.case_id = c.case_id) AS team_count,
+         /* บริษัทพาร์ทเนอร์ที่ได้นัดล่าสุดของเคสนี้ (ไม่นับนัดที่ยกเลิก) — ป้าย "ส่งให้พาร์ทเนอร์" (11 ธ.ค. 2569) */
+         (SELECT pt.name FROM case_visits pv JOIN partners pt ON pt.partner_id = pv.partner_id
+           WHERE pv.case_id = c.case_id AND pv.status <> 'cancelled'
+           ORDER BY pv.visit_date DESC, pv.visit_id DESC LIMIT 1) AS partner_name,
          /* รอบถัดไปของเคสนี้ (ต่อเคสแล้ว) — ไม่นับรอบที่ยกเลิก เพราะยกเลิกแล้วต้องต่อใหม่ได้ */
          (SELECT r.case_id FROM cases r
           WHERE r.renewed_from = c.case_id AND r.status <> 'cancelled'
@@ -315,7 +319,13 @@ const OVERDUE_CLOSE_SQL = `
     รอยืนยันปิดเคส = ถึงวันสิ้นสุดแล้ว (นับวันสิ้นสุดเองด้วย) · ที่เหลือ = กำลังให้บริการ
     COALESCE กัน NULL: วันเริ่มว่าง → ใช้สถานะใน DB ตัดสินแทน NOT (...) จะได้ไม่หลุดทั้งแถว */
 const STAGE_PENDING_SQL = `COALESCE(c.start_date > :today, c.status = 'assigned')`;
+/** ส่งนัดให้พาร์ทเนอร์แล้ว (นัดที่ยังไม่ยกเลิกมี partner_id) — เคสที่ยังไม่มีพนักงาน KIN จึงขึ้น "ส่งให้พาร์ทเนอร์" (11 ธ.ค. 2569)
+    ไม่ใช่ "ยังไม่จับคู่พนักงาน" — ทั้งป้ายในตาราง ตัวกรอง และกระดิ่ง (ต้องตรงกับ caseStage ใน client/src/labels.js) */
+const PARTNER_SENT_SQL = `EXISTS (SELECT 1 FROM case_visits pv
+  WHERE pv.case_id = c.case_id AND pv.partner_id IS NOT NULL AND pv.status <> 'cancelled')`;
 const CASE_STAGE_SQL = {
+  unassigned: `c.status = 'unassigned' AND NOT ${PARTNER_SENT_SQL}`,
+  partner: `c.status = 'unassigned' AND ${PARTNER_SENT_SQL}`,
   pending_start: `c.status IN ('assigned', 'in_progress') AND ${STAGE_PENDING_SQL}`,
   awaiting_close: `c.status IN ('assigned', 'in_progress') AND NOT ${STAGE_PENDING_SQL}
     AND c.end_date IS NOT NULL AND c.end_date <= :today`,
@@ -3229,7 +3239,7 @@ export async function alertCounts() {
     `SELECT
        /* รับงานมาแล้วยังไม่มีใครทำ — ยิ่งค้างนาน ยิ่งหาคนว่างยาก */
        /* แพ็กกายภาพเสริมนับเป็นงานของตัวเอง (รวมที่เก็บเงินในใบ Homecare) — กติกาเดียวกับคิวงานใน list() */
-       (SELECT COUNT(*) FROM cases c WHERE c.status = 'unassigned') AS unassigned,
+       (SELECT COUNT(*) FROM cases c WHERE c.status = 'unassigned' AND NOT ${PARTNER_SENT_SQL}) AS unassigned,
 
        /* สามตัวนี้ใช้ก้อนเกณฑ์เดียวกับตัวกรองใน list() (ดูหัวไฟล์ส่วน "ของค้าง")
           คำอธิบายของแต่ละเกณฑ์อยู่ที่ก้อนนั้น ไม่เขียนซ้ำที่นี่ */

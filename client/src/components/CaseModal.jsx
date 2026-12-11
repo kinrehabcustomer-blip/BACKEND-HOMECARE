@@ -1395,8 +1395,16 @@ export default function CaseModal({ caseId, sendPartnerId = null, siblings = [],
               <section>
                 <h3>พนักงานที่รับเคส{caseStaff.length > 0 && ` (${caseStaff.length})`}</h3>
 
+                {/* ส่งนัดให้พาร์ทเนอร์แล้ว (11 ธ.ค. 2569) — บอกให้รู้ว่ามีคนดูแลอยู่ ไม่ใช่เคสที่ยังไม่มีใครรับ */}
+                {item.partner_name && (
+                  <p className="assignee-partner">
+                    <span className="badge case-partner">ส่งให้พาร์ทเนอร์</span>
+                    <strong>{item.partner_name}</strong>
+                    <span className="muted"> — หัวหน้าบริษัทเลือกคนไปเอง · ดู/เปลี่ยนที่ตารางนัด</span>
+                  </p>
+                )}
                 {caseStaff.length === 0 ? (
-                  <p className="muted">ยังไม่มีพนักงานรับเคสนี้</p>
+                  !item.partner_name && <p className="muted">ยังไม่มีพนักงานรับเคสนี้</p>
                 ) : (
                   caseStaff.map((m) => (
                     <div className="assignee" key={m.employee_id}>

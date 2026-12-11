@@ -115,6 +115,8 @@ export const CASE_STATUS_LABELS = {
  *   ถึงวันเริ่มแล้ว = กำลังให้บริการ · ถึงวันสิ้นสุดแล้ว (นับวันนั้นด้วย) = รอยืนยันปิดเคส
  */
 export const CASE_STAGE_LABELS = {
+  // ยังไม่มีพนักงาน KIN แต่ส่งนัดให้บริษัทพาร์ทเนอร์แล้ว (11 ธ.ค. 2569 · server CASE_STAGE_SQL.partner)
+  partner: 'ส่งให้พาร์ทเนอร์',
   pending_start: 'รอเริ่ม',
   active: 'กำลังให้บริการ',
   awaiting_close: 'รอยืนยันปิดเคส',
@@ -122,6 +124,7 @@ export const CASE_STAGE_LABELS = {
 
 /** สถานะที่แสดงบนจอ { key, label } — key ใช้เป็นคลาส badge (case-<key>) · สถานะอื่นใช้ของ DB ตามเดิม */
 export function caseStage(c, today = todayTH()) {
+  if (c?.status === 'unassigned' && c?.partner_name) return { key: 'partner', label: CASE_STAGE_LABELS.partner };
   if (c?.status !== 'assigned' && c?.status !== 'in_progress') {
     return { key: c?.status, label: CASE_STATUS_LABELS[c?.status] ?? c?.status };
   }

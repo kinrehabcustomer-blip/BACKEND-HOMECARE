@@ -399,7 +399,7 @@ export default function CaseListPage() {
                     {c.start_date ? formatDate(c.start_date) : <span className="muted">ยังไม่ระบุ</span>}
                     {totalFee(c) != null && <span className="cell-sub">{formatBaht(totalFee(c))}</span>}
                   </td>
-                  <td className={`cell-wrap${c.assigned_name || c.physio_addons?.some((a) => a.assigned_name) ? '' : ' is-blank'}`} data-label="พนักงานที่รับ">
+                  <td className={`cell-wrap${c.assigned_name || c.partner_name || c.physio_addons?.some((a) => a.assigned_name) ? '' : ' is-blank'}`} data-label="พนักงานที่รับ">
                     {/* เคสหนึ่งมีพนักงานได้หลายคน — โชว์ทุกคน ไม่ใช่แค่คนที่ระบบอ้างเป็นตัวหลัก
                         รหัสพนักงานโชว์เฉพาะตอนมีคนเดียว ไม่งั้นแถวจะยาวจนอ่านชื่อไม่ทัน */}
                     {c.assigned_name ? (
@@ -410,6 +410,12 @@ export default function CaseListPage() {
                           <span key={i} className="staff-name">{n}</span>
                         ))}
                         {c.assigned_to && !c.team_count && <span className="cell-sub mono">{c.assigned_to}</span>}
+                      </>
+                    ) : c.partner_name ? (
+                      /* ส่งนัดให้พาร์ทเนอร์แล้ว (11 ธ.ค. 2569) — หัวหน้าบริษัทเลือกคนไปเอง */
+                      <>
+                        <span className="staff-name">{c.partner_name}</span>
+                        <span className="cell-sub">ส่งให้พาร์ทเนอร์</span>
                       </>
                     ) : (
                       <span className="muted">—</span>
