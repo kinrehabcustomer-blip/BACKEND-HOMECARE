@@ -2426,8 +2426,7 @@ function removedDetail(rows) {
 
 /**
  * ลบกะของวันที่ระบุ — ใช้ตอนลงตารางผิด หรือลูกค้าเลื่อนบริการ
- * ลบได้เฉพาะกะตั้งแต่วันนี้เป็นต้นไป — กะที่ผ่านมาแล้วคือประวัติ (ขาดงาน/ยกเลิก) ต้องเปลี่ยนสถานะเป็นยกเลิกแทน
- * ไม่งั้นลบทิ้งแล้วไม่เหลือหลักฐานว่าวันนั้นมีนัดแต่ไม่มีใครไป
+ * นัดที่เลยวันแล้ว (ขาดงาน/ยกเลิก) ลบได้ตั้งแต่ 15 ธ.ค. 2569 (ผู้ใช้ขอ) — ลบเงียบ ไม่แจ้งพนักงาน/ญาติ · ประวัติเคสยังจดว่าลบนัดวันไหน
  * กะที่เช็คอินไปแล้วไม่ลบให้ (เป็นบันทึกการทำงานจริงและเป็นฐานค่าจ้าง) — คืนจำนวนที่ข้ามไปให้บอกผู้ใช้
  */
 /**
@@ -2444,7 +2443,7 @@ async function lockCaseForVisitDelete(tx, caseId) {
   }
 }
 
-export async function removeVisitsOn(caseId, dates, actor = null, employeeId = null) {
+export async function removeVisitsOn(caseId, dates, actor = null, employeeId = null, { notifyFamily = true } = {}) {
   if (dates.length === 0) return { visits: await listVisits(caseId), deleted: 0, kept: 0, past: 0 };
 
   // employeeId = ลบเฉพาะนัดของคนนี้ (เคสหลายคน) · null = ทุกคนในวันนั้นเหมือนเดิม
@@ -2454,26 +2453,25 @@ export async function removeVisitsOn(caseId, dates, actor = null, employeeId = n
   // ลบนัด = แจ้งพนักงาน + ญาติเหมือน "ยกเลิก" (ดร.ธงชัย 2 พ.ย. 2569 ข้อ 1) — เดิมลบเงียบ นักกายภาพยังเดินทางไป ญาติยังรอ
   const deleted = await transaction(async (tx) => {
     await lockCaseForVisitDelete(tx, caseId);
+    // นัดที่เลยวันแล้วลบได้ด้วย (ผู้ใช้ขอ 15 ธ.ค. 2569) — ลบแบบเงียบ: recordVisitChange ข้ามนัดในอดีตที่ไม่มีเหตุผลแนบมาเอง
     const gone = await tx.all(
       `DELETE FROM case_visits
-       WHERE case_id = :id AND visit_date IN (${slots}) AND check_in_at IS NULL
-         AND visit_date >= :today ${whose}
+       WHERE case_id = :id AND visit_date IN (${slots}) AND check_in_at IS NULL ${whose}
        RETURNING visit_id, visit_date, planned_start, planned_end, assigned_to, status`,
       params,
     );
-    for (const v of gone) await recordVisitChange(tx, caseId, v.visit_id, v, { status: 'cancelled' }, ['status']);
+    for (const v of gone) await recordVisitChange(tx, caseId, v.visit_id, v, { status: 'cancelled' }, ['status'], { notifyFamily });
     if (gone.length > 0) await logEvent(tx, caseId, 'visit_removed', removedDetail(gone), actor);
     return gone.length;
   });
   const left = await sql.one(
-    `SELECT COUNT(*) FILTER (WHERE check_in_at IS NOT NULL) AS kept,
-            COUNT(*) FILTER (WHERE check_in_at IS NULL AND visit_date < :today) AS past
+    `SELECT COUNT(*) FILTER (WHERE check_in_at IS NOT NULL) AS kept
      FROM case_visits
      WHERE case_id = :id AND visit_date IN (${slots}) ${whose}`,
     params,
   );
 
-  return { visits: await listVisits(caseId), deleted, kept: Number(left.kept), past: Number(left.past) };
+  return { visits: await listVisits(caseId), deleted, kept: Number(left.kept), past: 0 };
 }
 
 /**
@@ -2483,7 +2481,7 @@ export async function removeVisitsOn(caseId, dates, actor = null, employeeId = n
  * ไม่แตะ: นัดที่เช็คอินแล้ว (บันทึกการทำงานจริง/ฐานค่าจ้าง) และนัดที่ผ่านมาแล้ว (ประวัติขาดงาน)
  * ลบแล้วโควตาแพ็กคืนมา ลงนัดใหม่ได้ · employeeId = เฉพาะนัดของคนนี้ (เคสหลายคน กำลังดูตารางของคนเดียว)
  */
-export async function removeUpcomingVisits(caseId, actor = null, { reason = null, employeeId = null } = {}) {
+export async function removeUpcomingVisits(caseId, actor = null, { reason = null, employeeId = null, notifyFamily = true } = {}) {
   const params = { id: caseId, today: isoDateTH(new Date()), emp: employeeId };
   const whose = 'AND (CAST(:emp AS text) IS NULL OR assigned_to = :emp)';
   await ensureVisitChangeTable();
@@ -2496,9 +2494,9 @@ export async function removeUpcomingVisits(caseId, actor = null, { reason = null
       params,
     );
     gone.sort((a, b) => a.visit_date.localeCompare(b.visit_date));
-    for (const v of gone) await recordVisitChange(tx, caseId, v.visit_id, v, { status: 'cancelled' }, ['status'], { reason });
+    for (const v of gone) await recordVisitChange(tx, caseId, v.visit_id, v, { status: 'cancelled' }, ['status'], { reason, notifyFamily });
     if (gone.length > 0) {
-      await logEvent(tx, caseId, 'visit_removed', `ยกเลิกนัดทั้งหมด · ${removedDetail(gone)}${reason ? ` · เหตุผล: ${reason}` : ''}`, actor);
+      await logEvent(tx, caseId, 'visit_removed', `ยกเลิกนัดทั้งหมด · ${removedDetail(gone)}${reason ? ` · เหตุผล: ${reason}` : ''}${notifyFamily ? '' : ' · ไม่แจ้งญาติ'}`, actor);
     }
     return gone.length;
   });
@@ -2760,7 +2758,7 @@ export async function updateVisit(caseId, visitId, input, actor, opts = {}) {
     if (pulledFromPartner) parts.push('ดึงกะคืนจากพาร์ทเนอร์');
     await logEvent(tx, caseId, 'visit_edited', `แก้กะวันที่ ${visit.visit_date} — ${parts.join(' · ')}`, actor);
     // แจ้ง LINE พนักงาน + ญาติ เมื่อเลื่อน/ยกเลิก/เปลี่ยนคน (notify/visitReminders.js · cron chat.kinorigin.com ส่ง)
-    await recordVisitChange(tx, caseId, visitId, visit, input, changed, { reason: cancelReason });
+    await recordVisitChange(tx, caseId, visitId, visit, input, changed, { reason: cancelReason, notifyFamily: input.notify_family !== false });
     if (opts.after) await opts.after(tx, visit);
   });
 
@@ -2771,22 +2769,27 @@ export async function updateVisit(caseId, visitId, input, actor, opts = {}) {
  * ลบกะทีละใบ — กะที่เช็คอินไปแล้วลบไม่ได้ เงื่อนไขเดียวกับ removeVisitsOn
  * (เป็นบันทึกการทำงานจริง เป็นฐานค่าจ้าง และมีรูปเซลฟี่เป็นหลักฐานติดอยู่)
  * คืน false เมื่อไม่ได้ลบ ให้ชั้น route ตอบ 409 พร้อมบอกเหตุผล
+ *
+ * นัดที่ยังไม่ถึงวัน: ลบ = แจ้งยกเลิกทาง LINE (ดร.ธงชัย 2 พ.ย. 2569 ข้อ 1) · notifyFamily = false แจ้งเฉพาะพนักงาน
+ * นัดที่เลยวันแล้ว (ผู้ใช้ขอ 15 ธ.ค. 2569): ลบได้ แต่ไม่แจ้งใคร — เป็นการล้างตาราง ไม่ใช่การยกเลิกนัดจริง
+ *   (ส่ง reason = null ให้ recordVisitChange → นัดในอดีตไม่มีเหตุผล = ข้ามเอง) · เหตุผลยังลงประวัติเคส
  */
-export async function removeVisit(caseId, visitId, actor = null, reason = null) {
+export async function removeVisit(caseId, visitId, actor = null, reason = null, { notifyFamily = true } = {}) {
   await ensureVisitChangeTable();
-  // ลบนัด = แจ้งเหมือนยกเลิก (ดร.ธงชัย 2 พ.ย. 2569 ข้อ 1) · นัดที่ยกเลิกอยู่แล้ว/อยู่ในอดีต recordVisitChange ข้ามเอง
+  const today = isoDateTH(new Date());
   return transaction(async (tx) => {
     await lockCaseForVisitDelete(tx, caseId);
     const gone = await tx.one(
       `DELETE FROM case_visits
        WHERE visit_id = :visit_id AND case_id = :case_id AND check_in_at IS NULL
-         AND visit_date >= :today
        RETURNING visit_id, visit_date, planned_start, planned_end, assigned_to, status`,
-      { visit_id: visitId, case_id: caseId, today: isoDateTH(new Date()) },
+      { visit_id: visitId, case_id: caseId },
     );
     if (!gone) return false;
-    await recordVisitChange(tx, caseId, visitId, gone, { status: 'cancelled' }, ['status'], { reason });
-    await logEvent(tx, caseId, 'visit_removed', `${removedDetail([gone])}${reason ? ` · เหตุผล: ${reason}` : ''}`, actor);
+    const past = gone.visit_date < today;
+    if (!past) await recordVisitChange(tx, caseId, visitId, gone, { status: 'cancelled' }, ['status'], { reason, notifyFamily });
+    const how = past ? ' · นัดที่ผ่านมาแล้ว (ไม่แจ้ง)' : notifyFamily ? '' : ' · ไม่แจ้งญาติ';
+    await logEvent(tx, caseId, 'visit_removed', `${removedDetail([gone])}${reason ? ` · เหตุผล: ${reason}` : ''}${how}`, actor);
     return true;
   });
 }

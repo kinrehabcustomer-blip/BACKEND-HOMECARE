@@ -275,6 +275,8 @@ export const payShareAgreementSchema = z.object({
 export const cancelSchema = z.object({
   reason: z.string().trim().max(500).optional().nullable(),
   reason_id: z.number().int().positive().optional().nullable(),
+  // ยกเลิกนัดทั้งหมด: false = แจ้งเฉพาะพนักงาน (15 ธ.ค. 2569) · เส้นยกเลิกเคสไม่อ่านค่านี้
+  notify_family: z.boolean().optional(),
 });
 
 /**
@@ -458,6 +460,8 @@ export const updateVisitSchema = z
     cancel_reason: z.string().trim().max(300, 'หมายเหตุยาวเกิน 300 ตัวอักษร').optional().nullable(),
     // หมวดเหตุผล (categories โดเมน cancel_visit · 16 พ.ย. 2569) — ชื่อเหตุผลถูกเขียนนำหน้า cancel_reason ให้ที่ route
     cancel_reason_id: z.number().int().positive().optional().nullable(),
+    // false = ยกเลิกแล้วแจ้งเฉพาะพนักงาน ไม่ส่งถึงญาติ (15 ธ.ค. 2569) · ไม่ใช่ช่องของกะ ไม่ถูกบันทึก
+    notify_family: z.boolean(),
   })
   .partial();
 

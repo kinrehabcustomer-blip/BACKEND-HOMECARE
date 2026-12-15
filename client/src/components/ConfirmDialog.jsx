@@ -21,6 +21,7 @@ export function ConfirmProvider({ children }) {
   const [req, setReq] = useState(null); // { title, detail, items, confirmLabel, cancelLabel, danger, input, select, resolve }
   const [text, setText] = useState('');
   const [choice, setChoice] = useState('');
+  const [checked, setChecked] = useState(true);
   const cancelRef = useRef(null);
   const inputRef = useRef(null);
 
@@ -30,6 +31,7 @@ export function ConfirmProvider({ children }) {
         const o = typeof opts === 'string' ? { title: opts } : opts;
         setText(o.input?.initial ?? '');
         setChoice(o.select?.initial ?? '');
+        setChecked(o.check?.initial ?? true);
         setReq({ ...o, resolve });
       }),
     [],
@@ -37,10 +39,11 @@ export function ConfirmProvider({ children }) {
 
   /* input = มีช่องกรอกข้อความ → ตอบตกลงได้ข้อความ (string) · ยกเลิกได้ null แทน false
      select = มีช่องเลือก (16 พ.ย. 2569 · เช่น หมวดเหตุผลยกเลิกนัด) → ตอบตกลงได้ { choice, text } · ยกเลิกได้ null
-     ผู้เรียกแบบเดิม (ไม่มี input/select) ยังได้ true/false เหมือนเดิม */
+     check = มีช่องติ๊ก (15 ธ.ค. 2569 · เช่น "แจ้งญาติทาง LINE") → ตอบตกลงได้ { choice, text, checked } · ยกเลิกได้ null
+     ผู้เรียกแบบเดิม (ไม่มี input/select/check) ยังได้ true/false เหมือนเดิม */
   const answer = useCallback((value) => {
     setReq((cur) => {
-      if (cur?.select) cur.resolve(value ? value : null);
+      if (cur?.select || cur?.check) cur.resolve(value ? value : null);
       else cur?.resolve(cur?.input ? (value ? value : null) : value);
       return null;
     });
@@ -100,6 +103,16 @@ export function ConfirmProvider({ children }) {
                     />
                   </label>
                 )}
+                {/* check = ตัวเลือกเปิด/ปิด 1 ข้อ — hint เปลี่ยนตามค่าที่ติ๊ก (บอกผลของการเลือกนั้น) */}
+                {req.check && (
+                  <label className={`confirm-check${checked ? ' is-on' : ''}`}>
+                    <input type="checkbox" checked={checked} onChange={(e) => setChecked(e.target.checked)} />
+                    <span className="confirm-check-text">
+                      <strong>{req.check.label}</strong>
+                      {req.check.hint && <small>{typeof req.check.hint === 'function' ? req.check.hint(checked) : req.check.hint}</small>}
+                    </span>
+                  </label>
+                )}
                 {req.note && <p className="muted confirm-note">{req.note}</p>}
               </div>
               <footer className="modal-foot">
@@ -114,9 +127,10 @@ export function ConfirmProvider({ children }) {
                   className={`btn ${req.danger ? 'danger' : 'primary'}`}
                   ref={req.notice ? cancelRef : undefined}
                   disabled={needText || needChoice}
-                  onClick={() => answer(req.select ? { choice, text: text.trim() } : req.input ? text.trim() : true)}
+                  onClick={() =>
+                    answer(req.select || req.check ? { choice, text: text.trim(), checked } : req.input ? text.trim() : true)}
                 >
-                  {req.confirmLabel ?? (req.notice ? 'รับทราบ' : 'ยืนยัน')}
+                  {(typeof req.confirmLabel === 'function' ? req.confirmLabel(checked) : req.confirmLabel) ?? (req.notice ? 'รับทราบ' : 'ยืนยัน')}
                 </button>
               </footer>
             </div>
@@ -129,7 +143,9 @@ export function ConfirmProvider({ children }) {
 
 /** คืนฟังก์ชัน ask(opts) → Promise<boolean> · opts เป็นข้อความเฉยๆ ก็ได้ (ใช้เป็นหัวข้อ)
  *  opts.input = { label, placeholder, required, maxLength } → Promise<string | null> (ข้อความที่กรอก / ยกเลิก)
- *  opts.select = { render(value, setValue), required, initial } → Promise<{ choice, text } | null> */
+ *  opts.select = { render(value, setValue), required, initial } → Promise<{ choice, text } | null>
+ *  opts.check = { label, hint (ข้อความ หรือ (checked) => ข้อความ), initial = true } → Promise<{ choice, text, checked } | null>
+ *  opts.confirmLabel เป็นฟังก์ชัน (checked) => ชื่อปุ่ม ได้ เมื่อมี check */
 export function useConfirm() {
   const ask = useContext(ConfirmContext);
   // ไม่มี Provider (เช่นในเทสต์) — ถอยไปใช้กล่องของเบราว์เซอร์ ดีกว่าโยน error ทั้งหน้า

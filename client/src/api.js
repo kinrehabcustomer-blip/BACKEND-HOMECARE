@@ -680,12 +680,17 @@ export const api = {
   previewVisits: (id, body) => request(`/cases/${id}/visits/preview`, { method: 'POST', body }),
   /** ลบกะของวันที่ระบุ — คืน { visits, deleted, kept } (kept = กะที่เช็คอินแล้ว จึงไม่ลบให้) */
   // employee = ลบเฉพาะนัดของคนนี้ (เคสหลายคน กำลังดูตารางของคนเดียวอยู่) · ไม่ส่ง = ทุกคนในวันนั้น
-  deleteVisitsOn: (id, dates, employee = null) =>
+  // notifyFamily = false → แจ้งยกเลิกเฉพาะพนักงาน · วันที่ผ่านมาแล้วลบได้และไม่แจ้งใคร (15 ธ.ค. 2569)
+  deleteVisitsOn: (id, dates, employee = null, { notifyFamily = true } = {}) =>
     request(
-      `/cases/${id}/visits?${new URLSearchParams({ dates: dates.join(','), ...(employee ? { employee } : {}) })}`,
+      `/cases/${id}/visits?${new URLSearchParams({
+        dates: dates.join(','),
+        ...(employee ? { employee } : {}),
+        ...(notifyFamily ? {} : { notify_family: '0' }),
+      })}`,
       { method: 'DELETE' },
     ),
-  /** ยกเลิกนัดที่ยังไม่ถึงวันทั้งหมดของเคส — body { reason, reason_id?, employee? } · คืน { visits, deleted, kept } */
+  /** ยกเลิกนัดที่ยังไม่ถึงวันทั้งหมดของเคส — body { reason, reason_id?, employee?, notify_family? } · คืน { visits, deleted, kept } */
   cancelUpcomingVisits: (id, body) => request(`/cases/${id}/visits/cancel-upcoming`, { method: 'POST', body }),
   updateVisit: (id, visitId, body) => request(`/cases/${id}/visits/${visitId}`, { method: 'PATCH', body }),
   /**
@@ -714,8 +719,11 @@ export const api = {
   /** ถอนก้อนที่ปล่อยผิดคืน (ได้เฉพาะก้อนที่ยังไม่ถูกจ่ายออกไป) */
   cancelCasePayout: (id, payoutId) => request(`/cases/${id}/pay/${payoutId}`, { method: 'DELETE' }),
   // reason = หมายเหตุที่ส่งไปกับข้อความแจ้งยกเลิกนัดทาง LINE (11 พ.ย. 2569) · ไม่ส่ง = ลบแบบเดิม
-  deleteVisit: (id, visitId, reason) =>
-    request(`/cases/${id}/visits/${visitId}`, { method: 'DELETE', body: reason ? { reason } : undefined }),
+  // notifyFamily = false → แจ้งเฉพาะพนักงาน (15 ธ.ค. 2569) · นัดที่เลยวันแล้ว server ลบเงียบเสมอ
+  deleteVisit: (id, visitId, reason, { notifyFamily = true } = {}) => {
+    const body = { ...(reason ? { reason } : {}), ...(notifyFamily ? {} : { notify_family: false }) };
+    return request(`/cases/${id}/visits/${visitId}`, { method: 'DELETE', body: Object.keys(body).length ? body : undefined });
+  },
   // ---------- รายงานอาการผู้รับบริการ (บันทึกทีละครั้งในเคส) ----------
   /**
    * คลังรายงานของเคส — ล่าสุดอยู่บน แบ่งหน้าเสมอ

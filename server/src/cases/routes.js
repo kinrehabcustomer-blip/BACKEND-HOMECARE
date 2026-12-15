@@ -1069,7 +1069,8 @@ casesRouter.post(
 
 /**
  * ลบกะหลายวัน — ?dates=YYYY-MM-DD,YYYY-MM-DD หรือ ?from=&to=
- * ข้ามกะที่เช็คอินไปแล้วเสมอ (เป็นบันทึกการทำงานจริง)
+ * ข้ามกะที่เช็คอินไปแล้วเสมอ (เป็นบันทึกการทำงานจริง) · นัดที่เลยวันแล้วลบได้แต่ไม่แจ้งใคร
+ * ?notify_family=0 = แจ้งยกเลิกเฉพาะพนักงาน ไม่ส่งถึงญาติ (15 ธ.ค. 2569)
  */
 casesRouter.delete(
   '/:id/visits',
@@ -1081,7 +1082,8 @@ casesRouter.delete(
     });
     // ?employee= ลบเฉพาะนัดของคนนี้ — เคสหลายคน ลบตารางของคนหนึ่งต้องไม่กวาดนัดของอีกคนในวันเดียวกันไปด้วย
     const employee = typeof req.query.employee === 'string' && req.query.employee ? req.query.employee : null;
-    res.json(await repo.removeVisitsOn(req.params.id, dates, req.user, employee));
+    const notifyFamily = req.query.notify_family !== '0' && req.query.notify_family !== 'false';
+    res.json(await repo.removeVisitsOn(req.params.id, dates, req.user, employee, { notifyFamily }));
   }),
 );
 
@@ -1092,12 +1094,12 @@ casesRouter.delete(
 casesRouter.post(
   '/:id/visits/cancel-upcoming',
   asyncRoute(async (req, res) => {
-    const { reason, reason_id } = cancelSchema.parse(req.body ?? {});
+    const { reason, reason_id, notify_family } = cancelSchema.parse(req.body ?? {});
     const picked = await resolveReason('cancel_visit', reason_id);
     const text = (reasonText(picked, reason) ?? '').trim().slice(0, 300) || null;
     if (!text) throw new ApiError(400, 'กรุณาระบุเหตุผลที่ยกเลิก — ส่งไปกับข้อความแจ้งพนักงานและญาติ');
     const employee = typeof req.body?.employee === 'string' && req.body.employee ? req.body.employee : null;
-    res.json(await repo.removeUpcomingVisits(req.params.id, req.user, { reason: text, employeeId: employee }));
+    res.json(await repo.removeUpcomingVisits(req.params.id, req.user, { reason: text, employeeId: employee, notifyFamily: notify_family !== false }));
   }),
 );
 
@@ -1126,6 +1128,7 @@ casesRouter.patch(
 /**
  * ลบกะทีละใบ — กะที่เช็คอินไปแล้วลบไม่ได้ (กติกาเดียวกับการลบเป็นช่วงใน removeVisitsOn)
  * ถ้าลงเวลาผิดให้ใช้ /adjust แก้เวลา หรือเปลี่ยนสถานะกะเป็น "ยกเลิก" แทนการลบทิ้ง
+ * body { reason?, notify_family? } — notify_family: false = แจ้งเฉพาะพนักงาน · นัดที่เลยวันแล้วลบเงียบเสมอ (15 ธ.ค. 2569)
  */
 casesRouter.delete(
   '/:id/visits/:visitId',
@@ -1133,17 +1136,12 @@ casesRouter.delete(
     const visitId = Number(req.params.visitId);
     // หมายเหตุที่ส่งไปกับข้อความแจ้งยกเลิกนัด (ไม่บังคับ — เรียกแบบเดิมไม่มี body ก็ลบได้)
     const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim().slice(0, 300) || null : null;
-    const deleted = await repo.removeVisit(req.params.id, visitId, req.user, reason);
+    const notifyFamily = req.body?.notify_family !== false;
+    const deleted = await repo.removeVisit(req.params.id, visitId, req.user, reason, { notifyFamily });
 
     if (!deleted) {
       const visit = await repo.findVisit(visitId);
       if (!visit || visit.case_id !== req.params.id) throw notFound('ไม่พบกะนี้');
-      if (!visit.check_in_at) {
-        throw new ApiError(
-          409,
-          'กะที่ผ่านมาแล้วลบไม่ได้ — เป็นประวัติว่าวันนั้นมีนัด ถ้าไม่ได้ไปจริงให้เปลี่ยนสถานะเป็น "ยกเลิก" แทน',
-        );
-      }
       throw new ApiError(
         409,
         'กะนี้เช็คอินไปแล้ว ลบไม่ได้ — เป็นบันทึกการทำงานจริงและเป็นฐานค่าจ้าง (ถ้าลงผิดให้แก้เวลา หรือเปลี่ยนสถานะเป็นยกเลิก)',

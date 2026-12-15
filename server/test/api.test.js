@@ -2195,33 +2195,92 @@ if (process.env.RUN_DB_TESTS !== '1') {
       assert.equal(own.pay_note, 'ของฉัน', 'กะของตัวเองยังเห็นครบ');
     });
 
-    test('กะที่ผ่านมาแล้วลบไม่ได้ (ให้ยกเลิกแทน) · ลบกะที่ยังไม่ถึงได้และบันทึกว่าใครลบ', async () => {
+    test('ลบนัดที่เลยวันแล้วได้ แบบไม่แจ้งใคร (15 ธ.ค. 2569) · ลบกะที่ยังไม่ถึงได้และบันทึกว่าใครลบ', async () => {
       const c = await newCase();
       await post(`/api/cases/${c.case_id}/assign`, { employee_id: FIELD.employee_id });
-      const [yesterday, tomorrow] = [await dayTH(-1), await dayTH(1)];
-      const added = await post(`/api/cases/${c.case_id}/visits/bulk`, { dates: [yesterday, tomorrow], assigned_to: FIELD.employee_id }, MANAGER, 201);
+      const [d3, d2, yesterday, tomorrow] = [await dayTH(-3), await dayTH(-2), await dayTH(-1), await dayTH(1)];
+      const added = await post(`/api/cases/${c.case_id}/visits/bulk`, { dates: [d3, d2, yesterday, tomorrow], assigned_to: FIELD.employee_id }, MANAGER, 201);
       const past = added.visits.find((v) => v.visit_date === yesterday);
       const future = added.visits.find((v) => v.visit_date === tomorrow);
+      const cancelledPast = added.visits.find((v) => v.visit_date === d2);
+      await sql.run(`UPDATE case_visits SET status = 'cancelled' WHERE visit_id = :id`, { id: cancelledPast.visit_id });
+      await sql.run('DELETE FROM visit_change_outbox WHERE case_id = :id', { id: c.case_id });
 
-      const blocked = await send('DELETE', `/api/cases/${c.case_id}/visits/${past.visit_id}`);
-      assert.equal(blocked.status, 409, JSON.stringify(blocked.body));
-      const bulk = await send('DELETE', `/api/cases/${c.case_id}/visits?dates=${yesterday}`);
+      // ทีละนัด: ขาดงาน (เลยวัน) และนัดที่ยกเลิกไปแล้ว ลบได้ — ไม่เข้าคิวแจ้ง LINE แม้ส่งเหตุผลมา
+      const one = await send('DELETE', `/api/cases/${c.case_id}/visits/${past.visit_id}`, { reason: 'ลงผิดวัน' });
+      assert.equal(one.status, 200, JSON.stringify(one.body));
+      assert.equal((await send('DELETE', `/api/cases/${c.case_id}/visits/${cancelledPast.visit_id}`)).status, 200);
+      // เป็นช่วง: วันที่ผ่านมาแล้วลบได้เหมือนกัน
+      const bulk = await send('DELETE', `/api/cases/${c.case_id}/visits?dates=${d3}`);
       assert.equal(bulk.status, 200);
-      assert.equal(bulk.body.deleted, 0);
-      assert.equal(bulk.body.past, 1);
-      assert.ok(await sql.one('SELECT 1 FROM case_visits WHERE visit_id = :id', { id: past.visit_id }), 'กะที่ขาดงานยังอยู่');
+      assert.equal(bulk.body.deleted, 1);
+      assert.equal(bulk.body.past, 0);
+      const left = await sql.one('SELECT count(*)::int AS n FROM case_visits WHERE case_id = :id AND visit_date < :t', { id: c.case_id, t: await dayTH(0) });
+      assert.equal(left.n, 0, 'นัดในอดีตถูกลบหมด');
+      const outbox = await sql.one('SELECT count(*)::int AS n FROM visit_change_outbox WHERE case_id = :id', { id: c.case_id });
+      assert.equal(outbox.n, 0, 'ลบนัดที่เลยวันแล้ว ไม่แจ้งพนักงานและญาติ');
+      const pastEv = await sql.one(
+        `SELECT detail FROM case_events WHERE case_id = :id AND event = 'visit_removed' AND detail LIKE :d`,
+        { id: c.case_id, d: `%${yesterday}%` },
+      );
+      assert.match(pastEv.detail, /เหตุผล: ลงผิดวัน/);
+      assert.match(pastEv.detail, /ไม่แจ้ง/);
 
-      const cancelled = await send('PATCH', `/api/cases/${c.case_id}/visits/${past.visit_id}`, { status: 'cancelled' });
-      assert.equal(cancelled.status, 200, JSON.stringify(cancelled.body));
+      // กะที่เช็คอินแล้วยังลบไม่ได้เหมือนเดิม
+      const worked = (await post(`/api/cases/${c.case_id}/visits/bulk`, { dates: [d2], assigned_to: FIELD.employee_id }, MANAGER, 201))
+        .visits.find((v) => v.visit_date === d2);
+      await sql.run('UPDATE case_visits SET check_in_at = now() WHERE visit_id = :id', { id: worked.visit_id });
+      assert.equal((await send('DELETE', `/api/cases/${c.case_id}/visits/${worked.visit_id}`)).status, 409);
 
       const removed = await send('DELETE', `/api/cases/${c.case_id}/visits/${future.visit_id}`);
       assert.equal(removed.status, 200, JSON.stringify(removed.body));
       const ev = await sql.one(
-        `SELECT actor_id, detail FROM case_events WHERE case_id = :id AND event = 'visit_removed'`,
-        { id: c.case_id },
+        `SELECT actor_id, detail FROM case_events WHERE case_id = :id AND event = 'visit_removed' AND detail LIKE :d`,
+        { id: c.case_id, d: `%${tomorrow}%` },
       );
       assert.equal(ev.actor_id, MANAGER.employee_id);
       assert.match(ev.detail, new RegExp(tomorrow));
+    });
+
+    test('ยกเลิก/ลบนัดแบบไม่แจ้งญาติ: แจ้งเฉพาะพนักงาน · ค่าปริยายยังแจ้งญาติ (15 ธ.ค. 2569)', async () => {
+      const { ensureFamilyTable } = await import('../src/lib/family.js');
+      const { claimVisitChanges } = await import('../src/notify/visitReminders.js');
+      await ensureFamilyTable();
+      const c = await newCase();
+      await post(`/api/cases/${c.case_id}/assign`, { employee_id: FIELD.employee_id });
+      await sql.run(`INSERT INTO case_family_links (case_id, line_user_id, invited_by, consent_by, accepted_at)
+                     VALUES (:id, 'U-family-skip-test', 'EMP-0001', 'EMP-0001', now())`, { id: c.case_id });
+      const days = [await dayTH(2), await dayTH(3), await dayTH(4), await dayTH(5), await dayTH(6)];
+      const added = await post(`/api/cases/${c.case_id}/visits/bulk`, { dates: days, assigned_to: FIELD.employee_id }, MANAGER, 201);
+      const on = (d) => added.visits.find((v) => v.visit_date === d).visit_id;
+
+      // ลบทีละนัด ไม่แจ้งญาติ · ลบทีละนัดแบบปกติ (แจ้งญาติ) · ยกเลิกนัด (PATCH) ไม่แจ้งญาติ · ลบเป็นช่วง ไม่แจ้งญาติ
+      assert.equal((await send('DELETE', `/api/cases/${c.case_id}/visits/${on(days[0])}`, { reason: 'ลูกค้าขอเลื่อน', notify_family: false })).status, 200);
+      assert.equal((await send('DELETE', `/api/cases/${c.case_id}/visits/${on(days[1])}`, { reason: 'ลูกค้าไม่สบาย' })).status, 200);
+      assert.equal((await send('PATCH', `/api/cases/${c.case_id}/visits/${on(days[2])}`, { status: 'cancelled', cancel_reason: 'งดชั่วคราว', notify_family: false })).status, 200);
+      assert.equal((await send('DELETE', `/api/cases/${c.case_id}/visits?dates=${days[3]}&notify_family=0`)).status, 200);
+      // ยกเลิกนัดทั้งหมด ไม่แจ้งญาติ — เหลือนัดวันสุดท้ายนัดเดียว
+      assert.equal((await send('POST', `/api/cases/${c.case_id}/visits/cancel-upcoming`, { reason: 'เข้าโรงพยาบาล', notify_family: false })).status, 200);
+
+      await sql.run(`UPDATE visit_change_outbox SET created_at = now() - interval '5 minutes' WHERE case_id = :id`, { id: c.case_id });
+      const changes = (await claimVisitChanges()).filter((x) => x.case_id === c.case_id);
+      assert.equal(changes.length, 5, 'ทุกนัดยังแจ้งพนักงาน');
+      const byVisit = (id) => changes.find((x) => x.visit_id === id);
+      assert.deepEqual(byVisit(on(days[1])).family, ['U-family-skip-test'], 'ไม่ได้เลือก = แจ้งญาติเหมือนเดิม');
+      for (const d of [days[0], days[2], days[3], days[4]]) {
+        assert.deepEqual(byVisit(on(d)).family, [], `นัด ${d} ไม่แจ้งญาติ`);
+      }
+      const queued = await sql.all(
+        `SELECT visit_id, channel FROM visit_notification_outbox WHERE visit_id = ANY(CAST(:ids AS int[]))`,
+        { ids: `{${days.map(on).join(',')}}` },
+      );
+      assert.deepEqual(queued.filter((q) => q.channel === 'family').map((q) => q.visit_id), [on(days[1])], 'คิว LINE ญาติมีแค่นัดที่เลือกแจ้ง');
+      const ev = await sql.one(
+        `SELECT detail FROM case_events WHERE case_id = :id AND event = 'visit_removed' AND detail LIKE :d`,
+        { id: c.case_id, d: `%${days[0]}%` },
+      );
+      assert.match(ev.detail, /ไม่แจ้งญาติ/);
+      await sql.run('DELETE FROM case_family_links WHERE line_user_id = :u', { u: 'U-family-skip-test' });
     });
 
     test('ยกเลิกนัดทั้งหมด: ลบเฉพาะนัดที่ยังไม่ถึงวันและยังไม่เช็คอิน · ต้องมีเหตุผล · แจ้ง LINE รายนัดพร้อมเหตุผล', async () => {
@@ -3863,7 +3922,7 @@ if (process.env.RUN_DB_TESTS !== '1') {
       const open = await sql.all(`SELECT visit_id FROM case_visits WHERE partner_id = :p AND status <> 'cancelled' AND check_out_at IS NULL`, { p: A.partner_id });
       for (const o of open) await call('POST', `/api/partners/visits/${o.visit_id}/pull`, {});
       // เก็บกวาด: กะที่ดึงคืนไปตกที่ผู้รับผิดชอบเคส — ยกเลิกทิ้ง ไม่ให้ไปเพิ่มภาระงานในเทสหน้าภาพรวม
-      await sql.run(`UPDATE case_visits SET status = 'cancelled' WHERE visit_id = ANY(:ids::int[])`, { ids: open.map((o) => o.visit_id) });
+      await sql.run(`UPDATE case_visits SET status = 'cancelled' WHERE visit_id = ANY(CAST(:ids AS int[]))`, { ids: open.map((o) => o.visit_id) });
       // ปิดใช้งานบริษัท → ทุกบัญชีของบริษัท (หัวหน้า + พนักงาน) ใช้ระบบไม่ได้
       await call('PATCH', `/api/partners/${A.partner_id}`, { status: 'inactive' });
       assert.equal((await get('/api/partner/visits?tab=pending', leadA)).status, 401);

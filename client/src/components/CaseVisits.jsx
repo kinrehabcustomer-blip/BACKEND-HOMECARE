@@ -109,6 +109,12 @@ function dayClass(list) {
 /* บริษัทอยู่ฝั่งงานนี้ไหม (partners.service_kind · 26 พ.ย. 2569) — Homecare หรือกายภาพบำบัด อย่างใดอย่างหนึ่ง */
 const partnerServes = (p, kind) => !kind || (p.service_kind ?? 'homecare') === kind;
 
+/* ช่องติ๊ก "แจ้งญาติ" ในกล่องยกเลิก/ลบนัด (ผู้ใช้ขอ 15 ธ.ค. 2569) — ค่าปริยายแจ้งเหมือนเดิม · พนักงานได้แจ้งเสมอ */
+const FAMILY_CHECK = {
+  label: 'แจ้งญาติทาง LINE ด้วย',
+  hint: (on) => (on ? 'ญาติที่ผูกเคสไว้จะได้ข้อความแจ้งยกเลิก' : 'แจ้งเฉพาะพนักงาน ญาติจะไม่ได้รับข้อความ'),
+};
+
 export default function CaseVisits({ caseId, caseItem = null, target = null, readOnly = false, mode = 'shift', initialPartnerId = null, onFootAction = null }) {
   const toast = useToast();
   const ask = useConfirm();
@@ -403,8 +409,7 @@ export default function CaseVisits({ caseId, caseItem = null, target = null, rea
         if (res.deleted != null) {
           toast(
             `${verb} ${res.deleted} ${unit}` +
-              (res.kept ? ` · เก็บ ${res.kept} ${unit}ที่เช็คอินไปแล้วไว้` : '') +
-              (res.past ? ` · ${res.past} ${unit}ที่ผ่านมาแล้วลบไม่ได้ (ถ้าไม่ได้ไปให้กด "ยกเลิก" ที่${unit}นั้น)` : ''),
+              (res.kept ? ` · เก็บ ${res.kept} ${unit}ที่เช็คอินไปแล้วไว้` : ''),
           );
         } else if (res.added != null) {
           toast(`บันทึก ${res.added} ${unit}${res.skipped ? ` · ข้าม ${res.skipped} วันที่มี${unit}เหมือนกันอยู่แล้ว` : ''}`);
@@ -473,7 +478,7 @@ export default function CaseVisits({ caseId, caseItem = null, target = null, rea
       title: `ยกเลิก${unit}ที่ลงไว้ทั้งหมด${whose} ${upcoming.length} ${unit}?`,
       detail:
         `${unit}ตั้งแต่ ${formatDate(first)}${first !== last ? ` ถึง ${formatDate(last)}` : ''} จะถูกนำออกจากตาราง ` +
-        `และระบบจะแจ้งยกเลิกทาง LINE ถึงพนักงานและญาติที่ผูกเคสไว้ทีละ${unit} พร้อมเหตุผลนี้` +
+        `และระบบจะแจ้งยกเลิกทาง LINE ถึงพนักงานทีละ${unit} พร้อมเหตุผลนี้` +
         (pastCount > 0 ? ` · ${unit}ที่ผ่านไปแล้วเก็บไว้เป็นประวัติตามเดิม` : ''),
       ...(hasCancelReasons
         ? {
@@ -486,20 +491,22 @@ export default function CaseVisits({ caseId, caseItem = null, target = null, rea
           input: { label: 'รายละเอียดเพิ่มเติม (ไม่บังคับ)', placeholder: 'เช่น ผู้รับบริการเข้าโรงพยาบาล' },
         }
         : { input: { label: 'หมายเหตุ / เหตุผลที่ยกเลิก', placeholder: 'เช่น ผู้รับบริการเข้าโรงพยาบาล', required: true } }),
-      confirmLabel: `ยกเลิกทั้งหมดและแจ้ง`,
+      check: FAMILY_CHECK,
+      confirmLabel: `ยกเลิกทั้งหมด`,
       cancelLabel: 'ไม่ยกเลิก',
       danger: true,
     });
     if (answer == null) return;
-    const body = typeof answer === 'string'
-      ? { reason: answer }
-      : { reason: answer.text || null, reason_id: Number(answer.choice) };
+    const body = hasCancelReasons
+      ? { reason: answer.text || null, reason_id: Number(answer.choice) }
+      : { reason: answer.text };
+    body.notify_family = answer.checked;
     if (multi && view) body.employee = view;
     run(() => api.cancelUpcomingVisits(caseId, body), { clearPicked: true, verb: 'ยกเลิก' });
   }
   const canCancelAll = !readOnly && caseOpen && upcoming.length > 0;
   const cancelAllLabel = `ยกเลิก${unit}ทั้งหมด (${upcoming.length})`;
-  const cancelAllTitle = `ยกเลิก${unit}ที่ยังไม่ถึงวันทั้งหมด — แจ้งพนักงานและญาติทาง LINE`;
+  const cancelAllTitle = `ยกเลิก${unit}ที่ยังไม่ถึงวันทั้งหมด — แจ้งทาง LINE (เลือกได้ว่าแจ้งญาติด้วยไหม)`;
   // ฟังก์ชันล่าสุดเสมอ (ปิดค่าของรอบ render ล่าสุด) — popup แม่ถือแค่ตัวเรียกผ่าน ref ไม่ต้องรับฟังก์ชันใหม่ทุก render
   const cancelAllRef = useRef(cancelAllUpcoming);
   cancelAllRef.current = cancelAllUpcoming;
@@ -1017,14 +1024,22 @@ export default function CaseVisits({ caseId, caseItem = null, target = null, rea
                 onClick={async () => {
                   // ลบถาวรทุกนัดที่ยังไม่เช็คอินในวันที่เลือก — ถามก่อน (ตรวจ Codex 30 ต.ค. 2569 ข้อ 7)
                   // ดูตารางของคนเดียวอยู่ = ลบเฉพาะนัดของคนนั้น ไม่ไปลบนัดของคนอื่นในวันเดียวกัน
+                  // วันที่ยังไม่ถึง = แจ้งยกเลิกทาง LINE (เลือกได้ว่าแจ้งญาติไหม) · วันที่ผ่านมาแล้ว = ลบเงียบ (15 ธ.ค. 2569)
                   const whose = multi && view ? ` ของ ${nameOf(view)}` : '';
-                  if (!(await ask({
+                  const ahead = pickedWithVisits.filter((d) => d >= today).length;
+                  const behind = pickedWithVisits.length - ahead;
+                  const answer = await ask({
                     title: `ลบนัดที่ยังไม่เช็คอิน${whose} ${pickedWithVisits.length} วันที่เลือก?`,
-                    detail: 'ลบแล้วกู้คืนไม่ได้',
+                    detail: ahead
+                      ? `ลบแล้วกู้คืนไม่ได้ · ระบบแจ้งยกเลิกทาง LINE ถึงพนักงาน${behind ? ` (วันที่ผ่านมาแล้ว ${behind} วัน ลบโดยไม่แจ้งใคร)` : ''}`
+                      : 'ลบแล้วกู้คืนไม่ได้ · วันที่เลือกผ่านมาแล้ว ระบบไม่แจ้งพนักงานและญาติ',
+                    ...(ahead ? { check: FAMILY_CHECK } : {}),
                     confirmLabel: 'ลบนัด',
                     danger: true,
-                  }))) return;
-                  run(() => api.deleteVisitsOn(caseId, pickedWithVisits, multi && view ? view : null), { clearPicked: true });
+                  });
+                  if (!answer) return;
+                  const notifyFamily = answer !== true && answer.checked;
+                  run(() => api.deleteVisitsOn(caseId, pickedWithVisits, multi && view ? view : null, { notifyFamily }), { clearPicked: true });
                 }}
               >
                 {/* ชื่อต้นพอ — ชื่อเต็มทำให้ปุ่มบนมือถือตัดเป็นสองบรรทัด (ยืนยันก่อนลบมีชื่อเต็มอยู่แล้ว) */}
@@ -1159,25 +1174,27 @@ export default function CaseVisits({ caseId, caseItem = null, target = null, rea
                       <span>ส่งเตือน</span>
                     </button>
                   )}
-                  {/* ลบได้เฉพาะกะที่ยังไม่ถึงวัน · กะที่ผ่านมาแล้ว (ขาดงาน) เก็บไว้เป็นประวัติ — ยกเลิกได้แต่ลบไม่ได้ */}
+                  {/* นัดที่ยังไม่ถึงวัน: "ยกเลิก" = นำออกจากตาราง + แจ้ง LINE (เลือกได้ว่าแจ้งญาติไหม · 15 ธ.ค. 2569)
+                      นัดที่ผ่านมาแล้ว: "ยกเลิก" (ขาดงาน → เก็บเป็นประวัติ) และ "ลบ" (นำออกถาวร ไม่แจ้งใคร) อยู่ด้านล่าง */}
                   {!readOnly && !v.check_in_at && v.visit_date >= today && (
                     <button
                       type="button"
                       className="vc-act is-danger"
                       disabled={busy}
-                      title={`ยกเลิก${unit}นี้ (นำออกจากตาราง) — ระบบแจ้งยกเลิกทาง LINE`}
+                      title={`ยกเลิก${unit}นี้ (นำออกจากตาราง) — แจ้งยกเลิกทาง LINE`}
                       onClick={async () => {
                         /* ลบนัดที่ยังไม่ถึงวัน = แจ้งยกเลิกทาง LINE อยู่แล้ว — ขอหมายเหตุส่งไปด้วย เหมือนปุ่มยกเลิก (11 พ.ย. 2569) */
-                        const reason = await ask({
+                        const answer = await ask({
                           title: `ยกเลิก${unit}วันที่ ${formatDate(v.visit_date)}?`,
-                          detail: `${unit}นี้จะถูกนำออกจากตาราง และระบบจะแจ้งยกเลิกทาง LINE ถึง${v.assigned_name ? ` ${v.assigned_name} ` : 'พนักงาน'}และญาติที่ผูกเคสไว้ พร้อมหมายเหตุนี้`,
+                          detail: `${unit}นี้จะถูกนำออกจากตาราง และระบบจะแจ้งยกเลิกทาง LINE ถึง${v.assigned_name ? ` ${v.assigned_name}` : 'พนักงาน'} พร้อมหมายเหตุนี้`,
                           input: { label: 'หมายเหตุ / เหตุผลที่ยกเลิก', placeholder: 'เช่น ลูกค้าขอเลื่อนนัด', required: true },
-                          confirmLabel: `ยกเลิก${unit}และแจ้ง`,
+                          check: FAMILY_CHECK,
+                          confirmLabel: `ยกเลิก${unit}`,
                           cancelLabel: 'ไม่ยกเลิก',
                           danger: true,
                         });
-                        if (reason == null) return;
-                        run(() => api.deleteVisit(caseId, v.visit_id, reason));
+                        if (answer == null) return;
+                        run(() => api.deleteVisit(caseId, v.visit_id, answer.text, { notifyFamily: answer.checked }));
                       }}
                     >
                       <LineIcon name="x-circle" className="vc-ico" />
@@ -1197,7 +1214,7 @@ export default function CaseVisits({ caseId, caseItem = null, target = null, rea
                            ชื่อเหตุผลถูกเขียนนำหน้าหมายเหตุที่ server — ข้อความ LINE ได้ทั้งสองส่วน */
                         const answer = await ask({
                           title: `ยกเลิก${unit}วันที่ ${formatDate(v.visit_date)}?`,
-                          detail: `ระบบจะแจ้งยกเลิก${unit}ทาง LINE ถึง${v.assigned_name ? ` ${v.assigned_name} ` : 'พนักงาน'}และญาติที่ผูกเคสไว้ พร้อมเหตุผลนี้`,
+                          detail: `${unit}นี้ยังเก็บไว้เป็นประวัติ และระบบจะแจ้งยกเลิก${unit}ทาง LINE ถึง${v.assigned_name ? ` ${v.assigned_name}` : 'พนักงาน'} พร้อมเหตุผลนี้`,
                           ...(hasCancelReasons
                             ? {
                               select: {
@@ -1209,19 +1226,44 @@ export default function CaseVisits({ caseId, caseItem = null, target = null, rea
                               input: { label: 'รายละเอียดเพิ่มเติม (ไม่บังคับ)', placeholder: 'เช่น ขอเลื่อนไปสัปดาห์หน้า' },
                             }
                             : { input: { label: 'หมายเหตุ / เหตุผลที่ยกเลิก', placeholder: 'เช่น ผู้รับบริการไม่สบาย ขอเลื่อนไปก่อน', required: true } }),
-                          confirmLabel: `ยกเลิก${unit}และแจ้ง`,
+                          check: FAMILY_CHECK,
+                          confirmLabel: `ยกเลิก${unit}`,
                           cancelLabel: 'ไม่ยกเลิก',
                           danger: true,
                         });
                         if (answer == null) return;
-                        const body = typeof answer === 'string'
-                          ? { status: 'cancelled', cancel_reason: answer }
-                          : { status: 'cancelled', cancel_reason: answer.text || null, cancel_reason_id: Number(answer.choice) };
+                        const body = hasCancelReasons
+                          ? { status: 'cancelled', cancel_reason: answer.text || null, cancel_reason_id: Number(answer.choice) }
+                          : { status: 'cancelled', cancel_reason: answer.text };
+                        body.notify_family = answer.checked;
                         run(() => api.updateVisit(caseId, v.visit_id, body));
                       }}
                     >
                       <LineIcon name="x-circle" className="vc-ico" />
                       <span>ยกเลิก</span>
+                    </button>
+                  )}
+                  {/* ลบนัดที่เลยวันแล้ว (ขาดงาน/ยกเลิก · ผู้ใช้ขอ 15 ธ.ค. 2569) — นำออกจากตารางถาวร ไม่แจ้งพนักงานและญาติ */}
+                  {!readOnly && caseOpen && !v.check_in_at && v.visit_date < today && (
+                    <button
+                      type="button"
+                      className="vc-act is-danger"
+                      disabled={busy}
+                      title={`ลบ${unit}นี้ออกจากตาราง — ${unit}ที่ผ่านมาแล้ว ไม่แจ้งพนักงานและญาติ`}
+                      onClick={async () => {
+                        const ok = await ask({
+                          title: `ลบ${unit}วันที่ ${formatDate(v.visit_date)}?`,
+                          detail: `${unit}นี้ผ่านมาแล้ว จะถูกลบออกจากตารางถาวร · ระบบไม่แจ้งพนักงานและญาติ`,
+                          confirmLabel: `ลบ${unit}`,
+                          cancelLabel: 'ไม่ลบ',
+                          danger: true,
+                        });
+                        if (!ok) return;
+                        run(() => api.deleteVisit(caseId, v.visit_id, null, { notifyFamily: false }));
+                      }}
+                    >
+                      <LineIcon name="trash" className="vc-ico" />
+                      <span>ลบ</span>
                     </button>
                   )}
                 </span>

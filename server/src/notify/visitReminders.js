@@ -436,6 +436,8 @@ export const ensureVisitChangeTable = () =>
     .then(() => sql.run('CREATE INDEX IF NOT EXISTS idx_visit_change_pending ON visit_change_outbox (created_at) WHERE claimed_at IS NULL'))
     // เหตุผลที่ยกเลิก (11 พ.ย. 2569) — ส่งไปกับข้อความแจ้งยกเลิก · ตารางเดิมในฐานจริงไม่มีคอลัมน์นี้
     .then(() => sql.run('ALTER TABLE visit_change_outbox ADD COLUMN IF NOT EXISTS reason TEXT'))
+    // แอดมินเลือก "ไม่แจ้งญาติ" ตอนยกเลิก/ลบนัด (15 ธ.ค. 2569) — พนักงานยังได้แจ้งตามเดิม
+    .then(() => sql.run('ALTER TABLE visit_change_outbox ADD COLUMN IF NOT EXISTS skip_family BOOLEAN NOT NULL DEFAULT FALSE'))
     // กระดิ่งในแอปของพนักงานถูกเขียนใน transaction เดียวกับ recordVisitChange — ตารางต้องมีก่อนเปิด tx
     .then(() => ensureStaffInbox())
     .catch((err) => {
@@ -443,8 +445,11 @@ export const ensureVisitChangeTable = () =>
       throw err;
     }));
 
-/** เรียกใน transaction ของ updateVisit หลัง UPDATE แล้ว — before = แถวกะก่อนแก้ · after = ค่าที่ส่งมาแก้ (เฉพาะช่องที่เปลี่ยน) */
-export async function recordVisitChange(tx, caseId, visitId, before, after, changed, { reason = null } = {}) {
+/**
+ * เรียกใน transaction ของ updateVisit หลัง UPDATE แล้ว — before = แถวกะก่อนแก้ · after = ค่าที่ส่งมาแก้ (เฉพาะช่องที่เปลี่ยน)
+ * notifyFamily = false → แจ้งเฉพาะพนักงาน ไม่ส่งถึงญาติ/ลูกค้า (แอดมินเลือกตอนยกเลิก/ลบนัด · 15 ธ.ค. 2569)
+ */
+export async function recordVisitChange(tx, caseId, visitId, before, after, changed, { reason = null, notifyFamily = true } = {}) {
   const cancelled = changed.includes('status') && after.status === 'cancelled' && before.status !== 'cancelled';
   // เวลาจบเปลี่ยนอย่างเดียว (09:00–10:00 → 09:00–11:00) ก็เป็นการเลื่อนเวลานัดที่ลูกค้าต้องรู้ (16 พ.ย. 2569)
   const moved = changed.some((c) => ['visit_date', 'planned_start', 'planned_end'].includes(c));
@@ -464,9 +469,9 @@ export async function recordVisitChange(tx, caseId, visitId, before, after, chan
   const announce = cancelled && Boolean(reason);
   if (!announce && row.old_date < today && row.new_date < today) return;
   await tx.run(
-    `INSERT INTO visit_change_outbox (visit_id, case_id, kind, old_date, old_start, old_end, old_assignee, new_date, new_start, new_end, new_assignee, reason)
-     VALUES (:visit_id, :case_id, :kind, :old_date, :old_start, :old_end, :old_assignee, :new_date, :new_start, :new_end, :new_assignee, :reason)`,
-    { ...row, reason: cancelled ? reason : null },
+    `INSERT INTO visit_change_outbox (visit_id, case_id, kind, old_date, old_start, old_end, old_assignee, new_date, new_start, new_end, new_assignee, reason, skip_family)
+     VALUES (:visit_id, :case_id, :kind, :old_date, :old_start, :old_end, :old_assignee, :new_date, :new_start, :new_end, :new_assignee, :reason, :skip_family)`,
+    { ...row, reason: cancelled ? reason : null, skip_family: notifyFamily === false },
   );
   // กระดิ่งในแอปของพนักงาน (คนเก่า/คนใหม่ของกะ) — ทุกคน ไม่ว่าจะผูก LINE หรือไม่
   await inboxVisitChange(tx, { ...row, reason: cancelled ? reason : null });
@@ -555,7 +560,9 @@ export async function claimVisitChanges() {
     const prev = byVisit.get(r.visit_id);
     byVisit.set(r.visit_id, prev ? { ...r, old_date: prev.old_date, old_start: prev.old_start, old_end: prev.old_end, old_assignee: prev.old_assignee,
       kind: r.kind === 'cancelled' ? 'cancelled' : prev.kind === 'moved' || r.kind === 'moved' ? 'moved' : r.kind,
-      reason: r.reason ?? prev.reason ?? null } : r);
+      reason: r.reason ?? prev.reason ?? null,
+      // รอบล่าสุดตัดสิน — เลื่อนนัด (แจ้งญาติ) แล้วยกเลิกแบบไม่แจ้งญาติภายใน 2 นาที = ญาติไม่ได้ข้อความใด ๆ
+      skip_family: Boolean(r.skip_family) } : r);
   }
   const out = [];
   for (const r of byVisit.values()) {
@@ -582,7 +589,7 @@ export async function claimVisitChanges() {
       new: { date: r.new_date, start: r.new_start, end: r.new_end, staff: find(r.new_assignee) },
       // ทุกแบบแจ้งญาติ/ลูกค้าด้วย รวมเปลี่ยนแค่คน (ผู้ใช้ขอ 16 พ.ย. 2569 — เดิมถือเป็นเรื่องภายใน ไม่แจ้ง)
       //   ข้อความฝั่งญาติของ reassigned ใช้ old.staff / new.staff (ชื่อ + ตำแหน่ง) บอกว่าใครจะไปแทน
-      family: info.family ?? [],
+      family: r.skip_family ? [] : info.family ?? [],
       change_id: r.change_id,
     };
     // ข้อความถึงญาติ — ชื่อช่องขึ้นต้น family_ ชัดว่าไม่ใช่ข้อความของพนักงาน (payload staff_change ก็พก data ก้อนนี้ไปด้วย)
@@ -602,7 +609,7 @@ export async function claimVisitChanges() {
     }
     /* เปลี่ยนคนเป็น "ยังไม่มีคน" (ส่งกะให้พาร์ทเนอร์รอเลือกคน · ถอดคนออก) ไม่แจ้งญาติ — ยังไม่รู้ว่าใครจะไป
        ญาติได้ข้อความตอนมีคนรับจริง (partners/ · 21 พ.ย. 2569) */
-    const familyTargets = r.kind === 'reassigned' && !r.new_assignee ? [] : change.family.slice(0, 6);
+    const familyTargets = (r.kind === 'reassigned' && !r.new_assignee) || r.skip_family ? [] : change.family.slice(0, 6);
     for (const uid of familyTargets) {
       await queueVisitNotification({
         key: `visit-change:${r.change_id}:family:${uid}`,
