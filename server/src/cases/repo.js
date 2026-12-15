@@ -2443,6 +2443,11 @@ async function lockCaseForVisitDelete(tx, caseId) {
   }
 }
 
+/* กะที่ลบได้ (ใช้กับ :today) — ยังไม่เช็คอิน หรือเลยวันแล้วแต่ค้างเช็คเอาท์ (ผู้ใช้ขอ 15 ธ.ค. 2569)
+   ค้างเช็คเอาท์ = ไม่มีชั่วโมง/ค่าจ้าง ไม่เข้ารอบจ่ายและใบแจ้งหนี้ (ทั้งสองรับเฉพาะกะที่เช็คเอาท์แล้ว)
+   กะที่เช็คเอาท์แล้ว และกะวันนี้ที่กำลังทำอยู่ ยังลบไม่ได้เหมือนเดิม */
+const DELETABLE_VISIT = '(check_in_at IS NULL OR (check_out_at IS NULL AND visit_date < :today))';
+
 export async function removeVisitsOn(caseId, dates, actor = null, employeeId = null, { notifyFamily = true } = {}) {
   if (dates.length === 0) return { visits: await listVisits(caseId), deleted: 0, kept: 0, past: 0 };
 
@@ -2456,7 +2461,7 @@ export async function removeVisitsOn(caseId, dates, actor = null, employeeId = n
     // นัดที่เลยวันแล้วลบได้ด้วย (ผู้ใช้ขอ 15 ธ.ค. 2569) — ลบแบบเงียบ: recordVisitChange ข้ามนัดในอดีตที่ไม่มีเหตุผลแนบมาเอง
     const gone = await tx.all(
       `DELETE FROM case_visits
-       WHERE case_id = :id AND visit_date IN (${slots}) AND check_in_at IS NULL ${whose}
+       WHERE case_id = :id AND visit_date IN (${slots}) AND ${DELETABLE_VISIT} ${whose}
        RETURNING visit_id, visit_date, planned_start, planned_end, assigned_to, status`,
       params,
     );
@@ -2465,7 +2470,7 @@ export async function removeVisitsOn(caseId, dates, actor = null, employeeId = n
     return gone.length;
   });
   const left = await sql.one(
-    `SELECT COUNT(*) FILTER (WHERE check_in_at IS NOT NULL) AS kept
+    `SELECT COUNT(*) FILTER (WHERE NOT ${DELETABLE_VISIT}) AS kept
      FROM case_visits
      WHERE case_id = :id AND visit_date IN (${slots}) ${whose}`,
     params,
@@ -2766,7 +2771,7 @@ export async function updateVisit(caseId, visitId, input, actor, opts = {}) {
 }
 
 /**
- * ลบกะทีละใบ — กะที่เช็คอินไปแล้วลบไม่ได้ เงื่อนไขเดียวกับ removeVisitsOn
+ * ลบกะทีละใบ — กะที่เช็คอินไปแล้วลบไม่ได้ (ยกเว้นเลยวันแล้วค้างเช็คเอาท์ ดู DELETABLE_VISIT) เงื่อนไขเดียวกับ removeVisitsOn
  * (เป็นบันทึกการทำงานจริง เป็นฐานค่าจ้าง และมีรูปเซลฟี่เป็นหลักฐานติดอยู่)
  * คืน false เมื่อไม่ได้ลบ ให้ชั้น route ตอบ 409 พร้อมบอกเหตุผล
  *
@@ -2781,14 +2786,14 @@ export async function removeVisit(caseId, visitId, actor = null, reason = null, 
     await lockCaseForVisitDelete(tx, caseId);
     const gone = await tx.one(
       `DELETE FROM case_visits
-       WHERE visit_id = :visit_id AND case_id = :case_id AND check_in_at IS NULL
-       RETURNING visit_id, visit_date, planned_start, planned_end, assigned_to, status`,
-      { visit_id: visitId, case_id: caseId },
+       WHERE visit_id = :visit_id AND case_id = :case_id AND ${DELETABLE_VISIT}
+       RETURNING visit_id, visit_date, planned_start, planned_end, assigned_to, status, check_in_at`,
+      { visit_id: visitId, case_id: caseId, today },
     );
     if (!gone) return false;
     const past = gone.visit_date < today;
     if (!past) await recordVisitChange(tx, caseId, visitId, gone, { status: 'cancelled' }, ['status'], { reason, notifyFamily });
-    const how = past ? ' · นัดที่ผ่านมาแล้ว (ไม่แจ้ง)' : notifyFamily ? '' : ' · ไม่แจ้งญาติ';
+    const how = gone.check_in_at ? ' · ค้างเช็คเอาท์ (ไม่แจ้ง)' : past ? ' · นัดที่ผ่านมาแล้ว (ไม่แจ้ง)' : notifyFamily ? '' : ' · ไม่แจ้งญาติ';
     await logEvent(tx, caseId, 'visit_removed', `${removedDetail([gone])}${reason ? ` · เหตุผล: ${reason}` : ''}${how}`, actor);
     return true;
   });

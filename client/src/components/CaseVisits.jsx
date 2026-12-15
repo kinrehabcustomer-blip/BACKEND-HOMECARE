@@ -1029,10 +1029,10 @@ export default function CaseVisits({ caseId, caseItem = null, target = null, rea
                   const ahead = pickedWithVisits.filter((d) => d >= today).length;
                   const behind = pickedWithVisits.length - ahead;
                   const answer = await ask({
-                    title: `ลบนัดที่ยังไม่เช็คอิน${whose} ${pickedWithVisits.length} วันที่เลือก?`,
+                    title: `ลบนัด${whose} ${pickedWithVisits.length} วันที่เลือก?`,
                     detail: ahead
-                      ? `ลบแล้วกู้คืนไม่ได้ · ระบบแจ้งยกเลิกทาง LINE ถึงพนักงาน${behind ? ` (วันที่ผ่านมาแล้ว ${behind} วัน ลบโดยไม่แจ้งใคร)` : ''}`
-                      : 'ลบแล้วกู้คืนไม่ได้ · วันที่เลือกผ่านมาแล้ว ระบบไม่แจ้งพนักงานและญาติ',
+                      ? `ลบแล้วกู้คืนไม่ได้ · ระบบแจ้งยกเลิกทาง LINE ถึงพนักงาน${behind ? ` (วันที่ผ่านมาแล้ว ${behind} วัน ลบโดยไม่แจ้งใคร)` : ''} · นัดที่ทำเสร็จแล้วหรือกำลังทำอยู่ไม่ถูกลบ`
+                      : 'ลบแล้วกู้คืนไม่ได้ · วันที่เลือกผ่านมาแล้ว ระบบไม่แจ้งพนักงานและญาติ · นัดที่ทำเสร็จแล้วไม่ถูกลบ',
                     ...(ahead ? { check: FAMILY_CHECK } : {}),
                     confirmLabel: 'ลบนัด',
                     danger: true,
@@ -1243,8 +1243,9 @@ export default function CaseVisits({ caseId, caseItem = null, target = null, rea
                       <span>ยกเลิก</span>
                     </button>
                   )}
-                  {/* ลบนัดที่เลยวันแล้ว (ขาดงาน/ยกเลิก · ผู้ใช้ขอ 15 ธ.ค. 2569) — นำออกจากตารางถาวร ไม่แจ้งพนักงานและญาติ */}
-                  {!readOnly && caseOpen && !v.check_in_at && v.visit_date < today && (
+                  {/* ลบนัดที่เลยวันแล้ว (ขาดงาน/ยกเลิก/ค้างเช็คเอาท์ · ผู้ใช้ขอ 15 ธ.ค. 2569) — นำออกจากตารางถาวร ไม่แจ้งพนักงานและญาติ
+                      กะที่เช็คเอาท์แล้ว (ฐานค่าจ้าง) ลบไม่ได้ */}
+                  {!readOnly && caseOpen && !v.check_out_at && v.visit_date < today && (
                     <button
                       type="button"
                       className="vc-act is-danger"
@@ -1253,7 +1254,9 @@ export default function CaseVisits({ caseId, caseItem = null, target = null, rea
                       onClick={async () => {
                         const ok = await ask({
                           title: `ลบ${unit}วันที่ ${formatDate(v.visit_date)}?`,
-                          detail: `${unit}นี้ผ่านมาแล้ว จะถูกลบออกจากตารางถาวร · ระบบไม่แจ้งพนักงานและญาติ`,
+                          detail: v.check_in_at
+                            ? `${unit}นี้ค้างเช็คเอาท์ (ไม่มีชั่วโมง/ค่าจ้าง) จะถูกลบออกจากตารางถาวรพร้อมเวลาเช็คอิน · ระบบไม่แจ้งพนักงานและญาติ`
+                            : `${unit}นี้ผ่านมาแล้ว จะถูกลบออกจากตารางถาวร · ระบบไม่แจ้งพนักงานและญาติ`,
                           confirmLabel: `ลบ${unit}`,
                           cancelLabel: 'ไม่ลบ',
                           danger: true,

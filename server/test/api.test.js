@@ -2195,7 +2195,7 @@ if (process.env.RUN_DB_TESTS !== '1') {
       assert.equal(own.pay_note, 'ของฉัน', 'กะของตัวเองยังเห็นครบ');
     });
 
-    test('ลบนัดที่เลยวันแล้วได้ แบบไม่แจ้งใคร (15 ธ.ค. 2569) · ลบกะที่ยังไม่ถึงได้และบันทึกว่าใครลบ', async () => {
+    test('ลบนัดที่เลยวันแล้วได้ (รวมค้างเช็คเอาท์) แบบไม่แจ้งใคร (15 ธ.ค. 2569) · ลบกะที่ยังไม่ถึงได้และบันทึกว่าใครลบ', async () => {
       const c = await newCase();
       await post(`/api/cases/${c.case_id}/assign`, { employee_id: FIELD.employee_id });
       const [d3, d2, yesterday, tomorrow] = [await dayTH(-3), await dayTH(-2), await dayTH(-1), await dayTH(1)];
@@ -2226,11 +2226,27 @@ if (process.env.RUN_DB_TESTS !== '1') {
       assert.match(pastEv.detail, /เหตุผล: ลงผิดวัน/);
       assert.match(pastEv.detail, /ไม่แจ้ง/);
 
-      // กะที่เช็คอินแล้วยังลบไม่ได้เหมือนเดิม
-      const worked = (await post(`/api/cases/${c.case_id}/visits/bulk`, { dates: [d2], assigned_to: FIELD.employee_id }, MANAGER, 201))
-        .visits.find((v) => v.visit_date === d2);
-      await sql.run('UPDATE case_visits SET check_in_at = now() WHERE visit_id = :id', { id: worked.visit_id });
-      assert.equal((await send('DELETE', `/api/cases/${c.case_id}/visits/${worked.visit_id}`)).status, 409);
+      // เลยวันแล้วแต่ค้างเช็คเอาท์ (ไม่มีค่าจ้าง) ลบได้ ทั้งทีละนัดและเป็นช่วง · เช็คเอาท์แล้ว / กำลังทำวันนี้ ยังลบไม่ได้
+      const today = await dayTH(0);
+      const more = (await post(`/api/cases/${c.case_id}/visits/bulk`, { dates: [d3, d2, yesterday, today], assigned_to: FIELD.employee_id }, MANAGER, 201)).visits;
+      const at = (d) => more.find((v) => v.visit_date === d).visit_id;
+      await sql.run(`UPDATE case_visits SET check_in_at = now() - interval '3 days' WHERE visit_id IN (:a, :b)`, { a: at(d3), b: at(d2) });
+      await sql.run(`UPDATE case_visits SET check_in_at = now() - interval '1 day', check_out_at = now() - interval '20 hours', status = 'done' WHERE visit_id = :id`, { id: at(yesterday) });
+      await sql.run('UPDATE case_visits SET check_in_at = now() WHERE visit_id = :id', { id: at(today) });
+      const stale = await send('DELETE', `/api/cases/${c.case_id}/visits/${at(d2)}`);
+      assert.equal(stale.status, 200, JSON.stringify(stale.body));
+      const staleEv = await sql.one(
+        `SELECT detail FROM case_events WHERE case_id = :id AND event = 'visit_removed' AND detail LIKE '%ค้างเช็คเอาท์%'`,
+        { id: c.case_id },
+      );
+      assert.match(staleEv.detail, new RegExp(d2));
+      const staleBulk = await send('DELETE', `/api/cases/${c.case_id}/visits?dates=${d3},${yesterday}`);
+      assert.equal(staleBulk.body.deleted, 1, 'ค้างเช็คเอาท์ลบ · เช็คเอาท์แล้วเก็บไว้');
+      assert.equal(staleBulk.body.kept, 1);
+      assert.equal((await send('DELETE', `/api/cases/${c.case_id}/visits/${at(yesterday)}`)).status, 409);
+      assert.equal((await send('DELETE', `/api/cases/${c.case_id}/visits/${at(today)}`)).status, 409);
+      const outbox2 = await sql.one('SELECT count(*)::int AS n FROM visit_change_outbox WHERE case_id = :id', { id: c.case_id });
+      assert.equal(outbox2.n, 0, 'ลบกะค้างเช็คเอาท์ ไม่แจ้งใคร');
 
       const removed = await send('DELETE', `/api/cases/${c.case_id}/visits/${future.visit_id}`);
       assert.equal(removed.status, 200, JSON.stringify(removed.body));

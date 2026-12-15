@@ -395,6 +395,13 @@
 .cv-modal .pick-actions { gap: 0.5rem; }
 .cv-modal .pick-actions .btn { min-height: 2.75rem; border-radius: 0.625rem; }
 .cv-modal .pick-actions .btn.primary { flex: 1 1 auto; justify-content: center; }
+/* ปุ่มรอง ("ลบของวันที่เลือก" / "ล้าง") ห้ามตัดคำ — เดิมถูกบีบจนตัวหนังสือเรียงลงทีละคำ (15 ธ.ค. 2569) */
+.cv-modal .pick-actions .btn:not(.primary) { white-space: nowrap; }
+@media (max-width: 600px) {
+  /* จอเล็ก: ปุ่มบันทึกเต็มแถวบนสุด ปุ่มรองแบ่งแถวล่างเท่าๆ กัน (กฎเดิมใน index.css ถูก flex: 1 1 auto ข้างบนทับ) */
+  .cv-modal .pick-actions .btn.primary { flex: 1 0 100%; }
+  .cv-modal .pick-actions .btn:not(.primary) { flex: 1 1 0; }
+}
 
 /* รายการนัด */
 .cv-modal .visit-list { margin: 0; gap: 0.625rem; }
