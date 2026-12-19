@@ -709,7 +709,7 @@ export default function PayrollPage() {
   return (
     <PageRefresh onRefresh={() => setReloadKey((k) => k + 1)}>
       {/* ดีไซน์ v2 (23 พ.ย. 2569): หัวหน้า = ชื่อหน้า + คำอธิบายสั้นว่าหน้านี้ไว้ทำอะไร */}
-      <header className="page-head ops-head pay-head">
+      <header className="page-head ops-head pay-head has-ico ph-payroll">
         <div>
           <h1>ค่าตอบแทนพนักงาน</h1>
           <p className="muted">ปล่อยค่าจ้างรายเคส → อนุมัติจ่าย → สรุปเงินได้ของพนักงาน</p>

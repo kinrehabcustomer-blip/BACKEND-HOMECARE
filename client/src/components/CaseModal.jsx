@@ -9,14 +9,15 @@ import { useSheetSwipe } from '../lib/sheetSwipe.js';
 import { useScrollLock } from '../lib/scrollLock.js';
 import CaseVisitsModal from './CaseVisitsModal.jsx';
 import PackSummary from './PackSummary.jsx';
+import SchedulePeek from './SchedulePeek.jsx';
 import CaseReports from './CaseReports.jsx';
-import FamilyAccess from './FamilyAccess.jsx';
+import FamilyAccessModal from './FamilyAccessModal.jsx';
 import CaseLocationLink from './CaseLocationLink.jsx';
 import CaseReportDoc from './CaseReportDoc.jsx';
 import ReportArchiveModal from './ReportArchiveModal.jsx';
 import InvoiceModal from './InvoiceModal.jsx';
 import CaseChargeModal from './CaseChargeModal.jsx';
-import { POSITION_LABELS, GENDER_LABELS, SERVICE_KIND_LABELS, INVOICE_STATUS_LABELS, CASE_EVENT_LABELS, formatBaht, formatDate, stampText, positionsForCase, todayTH, caseStage, serviceKindOf, bundledPhysioText, packQtyText, physioSessionsText } from '../labels.js';
+import { POSITION_LABELS, GENDER_LABELS, SERVICE_KIND_LABELS, INVOICE_STATUS_LABELS, CASE_EVENT_LABELS, formatBaht, formatDate, stampText, positionsForCase, coverPositionsForCase, coverText, todayTH, caseStage, serviceKindOf, bundledPhysioText, packQtyText, physioSessionsText } from '../labels.js';
 import LineIcon from './LineIcon.jsx';
 
 /* รายงานอาการในหน้าเคส: กางล่าสุดได้ 5 ใบ · เกินนั้นพับรายการเก็บได้ (จำการพับ/กางไว้ในเครื่อง) */
@@ -26,6 +27,7 @@ const REPORT_FOLD_KEY = 'case.reportsFolded';
    หน้าต่างยิงเส้นเดียวกันล่วงหน้าตั้งแต่เปิด แล้วให้ส่วนย่อยหยิบคำตอบไปใช้ภายในช่วงนี้ (api.js · keep) — ตรวจความเร็ว 24 พ.ย. 2569
    ส่วนย่อยไม่ต้องแก้: ยิงเส้นเดิมตามปกติ ได้คำตอบที่มาถึงแล้วทันที · บันทึกอะไรก็ตาม = ล้างทิ้ง ดึงใหม่ตามเดิม */
 const PREFETCH = { keep: 10_000 };
+import ClampSection from './ClampSection.jsx';
 import StaffPicker from './StaffPicker.jsx';
 import { AddonLines, CaseStatus } from './CaseAddons.jsx';
 import { formatPhone, formatPhoneInput } from '../lib/phone.js';
@@ -285,6 +287,7 @@ export default function CaseModal({ caseId, sendPartnerId = null, siblings = [],
   const [busy, setBusy] = useState(false);
   const [visits, setVisits] = useState([]);      // ใช้แค่สรุปจำนวนบนปุ่ม การจัดการจริงอยู่ใน popup ย่อย
   const [visitsOpen, setVisitsOpen] = useState(false);
+  const [familyOpen, setFamilyOpen] = useState(false); // popup ญาติที่ดูผ่าน LINE (ปุ่มบนแถบล่าง)
   /* มาจากหน้าเปิดเคสที่เลือก "ส่งให้พาร์ทเนอร์" (26 พ.ย. 2569) — เปิดตารางลงนัดให้ครั้งเดียวพร้อมเลือกบริษัทไว้ */
   const autoVisits = useRef(null);
   const [visitPartnerId, setVisitPartnerId] = useState(null);
@@ -499,7 +502,7 @@ export default function CaseModal({ caseId, sendPartnerId = null, siblings = [],
     const onKeyDown = (e) => {
       if (e.key === 'Escape') {
         // popup ย่อยเปิดอยู่ = ให้มันปิดตัวเองก่อน ไม่ใช่ปิดทั้งสองชั้นพร้อมกัน
-        if (visitsOpen || reportsOpen || openInvoiceId) return;
+        if (visitsOpen || reportsOpen || openInvoiceId || familyOpen) return;
         e.stopPropagation();
         // กำลังแก้อยู่ / ยืนยันยกเลิกอยู่ — Esc ควรพับสิ่งนั้นก่อน ไม่ใช่ปิดทั้งกล่องจนที่พิมพ์ไว้หาย
         if (cancelOpen) setCancelOpen(false);
@@ -509,7 +512,8 @@ export default function CaseModal({ caseId, sendPartnerId = null, siblings = [],
         return;
       }
 
-      if (e.key !== 'Tab' || visitsOpen || reportsOpen || openInvoiceId) return;
+      // ป๊อปอัป "ดูทั้งหมด" ของการ์ด (ClampSection) อยู่นอกกล่องนี้ — ไม่ดึงโฟกัสกลับ
+      if (e.key !== 'Tab' || visitsOpen || reportsOpen || openInvoiceId || familyOpen || document.querySelector('.clamp-pop')) return;
 
       const items = [...(boxRef.current?.querySelectorAll(FOCUSABLE) ?? [])].filter((el) => el.offsetParent !== null);
       if (items.length === 0) return;
@@ -527,7 +531,7 @@ export default function CaseModal({ caseId, sendPartnerId = null, siblings = [],
 
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
-  }, [onClose, visitsOpen, reportsOpen, openInvoiceId, editing, cancelOpen, reportFormOpen]);
+  }, [onClose, visitsOpen, reportsOpen, openInvoiceId, familyOpen, editing, cancelOpen, reportFormOpen]);
 
   // ตำแหน่งของเคสนี้ในรายการหน้าปัจจุบัน — ใช้ทำปุ่มดูเคสก่อนหน้า/ถัดไป
   const index = siblings.indexOf(caseId);
@@ -588,6 +592,45 @@ export default function CaseModal({ caseId, sendPartnerId = null, siblings = [],
      จึงควรอนุมัติได้จากตรงนี้เลย ไม่ต้องไปตามหาในคิวรวมของทั้งบริษัททีหลัง */
   const pendingPay = visits.filter((v) => v.check_out_at && v.pay_status === 'pending');
 
+  /* ปิดเคส — ปุ่มท้ายป๊อปอัป และปุ่มในแถบ "ใช้ครบแพ็กแล้ว" ของการ์ดตารางนัด (19 ธ.ค. 2569) ใช้ตัวเดียวกัน */
+  async function confirmClose() {
+    /* ปิดเคส = ตรึงค่าจ้างของกะที่ทำไปแล้ว — บอกให้รู้ตัวก่อนกด
+       คนที่ไม่เห็นค่าจ้างไม่มีตัวเลขมาให้เทียบ (server ตัดออกจาก payload)
+       จึงบอกแค่ว่าเกิดอะไรขึ้น ไม่ใช่ทึกทักว่า "ยังไม่ได้ระบุค่าจ้าง" ทั้งที่อาจระบุไว้แล้ว */
+    const pay = !seePay
+      ? '\nค่าจ้างของกะที่ทำไปแล้วจะถูกตรึงตามยอดของเคส'
+      : item.staff_pay != null
+        ? `\nค่าจ้างของกะที่ทำไปแล้วจะถูกตรึงตามยอดเคส ${formatBaht(item.staff_pay)}`
+        : '\nเคสนี้ยังไม่ได้ระบุค่าจ้างพนักงาน — กะที่ทำไปแล้วจะยังไม่มียอด';
+
+    /* ของค้างที่ต้องบอกก่อนปิด (server กันซ้ำอีกชั้นด้วย force)
+       กะที่ยังไม่ถึงวันจะถูกยกเลิก ส่วนกะที่ค้างเช็คเอาท์จะไม่มีชั่วโมง/ค่าจ้างเลย */
+    const today = todayTH();
+    const upcoming = visits.filter(
+      (v) => v.status === 'scheduled' && !v.check_in_at && v.visit_date >= today,
+    ).length;
+    const openShifts = visits.filter((v) => v.check_in_at && !v.check_out_at).length;
+    const warn = [
+      upcoming > 0 && `• ${upcoming} กะที่ยังไม่ถึงวันนัด จะถูกยกเลิก`,
+      openShifts > 0 && `• ${openShifts} กะที่เช็คอินแล้วแต่ยังไม่เช็คเอาท์ จะไม่ถูกนับชั่วโมง/ค่าจ้าง`,
+    ].filter(Boolean);
+    /* ใบร่างที่ยังไม่ได้ออกให้ลูกค้า — ไม่ห้ามปิด (บางเคสไม่เก็บเงินจริง) แต่ต้องเห็นก่อนกด (ตรวจ 11 พ.ย. 2569)
+       ไม่ส่งผลกับ force: server ถามซ้ำเฉพาะเรื่องกะค้าง */
+    const drafts = invoices.filter((v) => v.status === 'draft');
+    const billWarn = drafts.length > 0
+      ? [`ใบแจ้งหนี้ ${drafts.map((v) => v.invoice_id).join(', ')} ยังเป็นร่าง ยังไม่ได้ออกให้ลูกค้า — ปิดแล้วอย่าลืมออกใบ`]
+      : [];
+    if (!(await ask({
+      title: `ปิดเคส ${caseCode(item.case_id)}?`,
+      detail: pay.trim() || undefined,
+      items: [...warn.map((w) => w.replace(/^•\s*/, '')), ...billWarn],
+      itemsTone: 'warn',
+      note: 'เคสจะยังอยู่ในระบบเป็นประวัติ และเปิดใหม่ได้ภายหลัง',
+      confirmLabel: 'ปิดเคส',
+    }))) return;
+    run(() => api.closeCase(item.case_id, today, warn.length > 0));
+  }
+
   /* รายชื่อพนักงานที่ตรงกับระดับ/สายบริการของเคสนี้ — กติกาเดียวกับหน้าเปิดเคส (ดู positionsForCase)
      คนที่ถือเคสอยู่ตอนนี้ต้องอยู่ในรายการเสมอ ไม่งั้นช่องจะว่างทั้งที่มีคนรับอยู่ */
   /* พนักงานของเคสเป็นรายชื่อเดียวเท่ากันหมด ไม่แบ่งคนหลัก/คนรองบนหน้าจอ
@@ -616,8 +659,11 @@ export default function CaseModal({ caseId, sendPartnerId = null, siblings = [],
      staff ยังเก็บทุกคนไว้ — เคสเก่าที่ผู้รับผิดชอบเป็นสายสำนักงานยังต้องโชว์ชื่อเดิมได้ */
   const fieldStaff = staff.filter((e) => e.can_take_cases);
   const matchingStaff = wantedPositions ? fieldStaff.filter((e) => wantedPositions.includes(e.position)) : fieldStaff;
-  // แสดงเฉพาะตำแหน่งที่เคสต้องการเท่านั้น — ไม่มีปุ่มดูทุกตำแหน่ง และไม่ถอยไปแสดงทุกคนเมื่อไม่มีใครตรง
-  const baseStaff = matchingStaff;
+  /* ตำแหน่งสูงกว่าแพ็กเกจไปแทนได้ (19 ธ.ค. 2569 · เช่นซื้อ NA ส่ง PN/RN) — ต่อท้ายเป็นกลุ่มที่สองใน StaffPicker
+     ตำแหน่งที่ต่ำกว่ายังไม่โชว์ · ไม่มีปุ่มดูทุกตำแหน่ง และไม่ถอยไปแสดงทุกคนเมื่อไม่มีใครตรง */
+  const coverPositions = item ? coverPositionsForCase(item) : null;
+  const coverStaff = coverPositions ? fieldStaff.filter((e) => coverPositions.includes(e.position)) : [];
+  const baseStaff = [...matchingStaff, ...coverStaff];
   const shownStaff =
     item?.assigned_to && !baseStaff.some((e) => e.employee_id === item.assigned_to)
       ? [...baseStaff, ...staff.filter((e) => e.employee_id === item.assigned_to)]
@@ -839,7 +885,7 @@ export default function CaseModal({ caseId, sendPartnerId = null, siblings = [],
                   (จอแคบเรียงเป็นคอลัมน์เดียวตามลำดับนี้) · ส่วนอื่นเต็มความกว้างเหมือนเดิม */}
               <div className="cm-grid">
               <div className="cm-col">
-              <section>
+              <ClampSection title="รายละเอียดผู้รับบริการ">
                 <h3>รายละเอียดผู้รับบริการ</h3>
                 <div className="field-grid">
                   <Field label="ชื่อผู้รับบริการ" value={item.client_name} />
@@ -868,10 +914,10 @@ export default function CaseModal({ caseId, sendPartnerId = null, siblings = [],
                 <div className="cm-soft"><Field label="อาการปัจจุบัน" value={item.current_symptoms} /></div>
                 {item.medical_devices && <Field label="อุปกรณ์ / สายต่างๆ" value={item.medical_devices} />}
                 <Field label="จุดประสงค์ในการดูแล" value={item.care_goal} />
-              </section>
+              </ClampSection>
 
               {/* Homecare = ตารางกะ (วัน+เวลา+คน) · กายภาพ = ตารางนัดเข้าคอร์ส (นับ X/N ครั้ง) */}
-              <section>
+              <ClampSection title={isPhysio ? 'ตารางนัด' : 'ตารางกะ'}>
                 {/* ดีไซน์ v2: ปุ่มเปิดตารางย้ายขึ้นหัวการ์ด (ปุ่มเดิม การทำงานเดิม) */}
                 <div className="section-head">
                   <h3>{isPhysio ? 'ตารางนัด' : 'ตารางกะ'}</h3>
@@ -932,11 +978,40 @@ export default function CaseModal({ caseId, sendPartnerId = null, siblings = [],
                     </button>
                   </div>
                 )}
-              </section>
+
+                {/* ใช้ครบแพ็กแล้ว (ผู้ใช้ขอ 19 ธ.ค. 2569) — สถานะขึ้น "รอยืนยันปิดเคส" แล้ว บอกทางไปต่อตรงที่เห็นคำว่า "ครบแล้ว"
+                    อยู่ใต้แถวอนุมัติค่าจ้าง: ลำดับงานคืออนุมัติกะก่อน แล้วค่อยปิด/ต่อเคส · ไม่ปิดให้เอง (ปิด = ตรึงค่าจ้าง ยกเลิกนัดค้าง) */}
+                {!terminal && item.pack_used_up && (
+                  <div className="visit-summary approve-row pack-done-row">
+                    <p className="muted">
+                      <strong>ใช้ครบแพ็กแล้ว</strong>
+                      <span className="cell-sub">
+                        ลูกค้าใช้บริการต่อ = ต่อเคส · จบงานแล้ว = ปิดเคส
+                      </span>
+                    </p>
+                    <div className="pack-done-actions">
+                      {!item.renewed_to && (
+                        <Link className="btn" to={`/cases/new?renew=${item.case_id}`}>ต่อเคส</Link>
+                      )}
+                      <button className="btn primary" disabled={busy} onClick={confirmClose}>
+                        ปิดเคส
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {/* นัดถัดไป + กะใกล้วันนี้ (แบบ A · ผู้ใช้เลือก 19 ธ.ค. 2569) — แถวงานที่ต้องกด (อนุมัติ/ปิดเคส) มาก่อน
+                    รายการล่างใส่แถวเท่าที่พอดีการ์ด (SchedulePeek วัดเอง) */}
+                <SchedulePeek
+                  visits={visits}
+                  today={todayTH()}
+                  isPhysio={isPhysio}
+                />
+              </ClampSection>
               </div>
 
               <div className="cm-col">
-              <section>
+              <ClampSection title="รายละเอียดการใช้บริการ">
                 <h3>รายละเอียดการใช้บริการ</h3>
                 {/* 3 ช่องนี้เอาออกจากฟอร์มเปิดเคสแล้ว — โชว์เฉพาะเคสเก่าที่เคยกรอกไว้ ไม่ขึ้น "ไม่ได้ระบุ" ทั้งที่กรอกไม่ได้ */}
                 {(item.service_start_preference || item.client_phone) && (
@@ -950,9 +1025,9 @@ export default function CaseModal({ caseId, sendPartnerId = null, siblings = [],
                 {item.nurse_call_preference && (
                   <Field label="วัน/เวลาที่สะดวกให้พยาบาลโทรประเมินและรับเคส" value={item.nurse_call_preference} />
                 )}
-              </section>
+              </ClampSection>
 
-              <section>
+              <ClampSection title="รายละเอียดเคส">
                 <div className="section-head">
                   <h3>รายละเอียดเคส</h3>
                   {/* เคสที่ปิด/ยกเลิกแล้วเป็นข้อเท็จจริงที่จบไปแล้ว — ต้องเปิดเคสใหม่ก่อนถึงจะแก้ได้ */}
@@ -1018,7 +1093,7 @@ export default function CaseModal({ caseId, sendPartnerId = null, siblings = [],
                 <CostBreakdown item={item} seePay={seePay} />
                 {item.status === 'cancelled' && <Field label="เหตุผลที่ยกเลิก" value={item.cancel_reason} />}
                 <Field label="หมายเหตุ" value={item.note} />
-              </section>
+              </ClampSection>
               </div>
               </div>
 
@@ -1027,7 +1102,7 @@ export default function CaseModal({ caseId, sendPartnerId = null, siblings = [],
                   ค่าบริการ ใบแจ้งหนี้ ค่าจ้าง โควตาจำนวนครั้ง และเลข VN รายนัดของกายภาพคิดต่อเคส
                   เคสปิด/ยกเลิกแล้ว = เพิ่มไม่ได้ (server ก็กัน) แต่ยังโชว์แพ็กที่เคยซื้อไว้ */}
               {serviceKindOf(item) === 'homecare' && (!terminal || physioAddons?.length > 0) && (
-                <section>
+                <ClampSection title="แพ็กกายภาพเสริม">
                   <h3>แพ็กกายภาพเสริม</h3>
                   {physioAddons?.length > 0 && (
                     <ul className="addon-cases">
@@ -1172,7 +1247,7 @@ export default function CaseModal({ caseId, sendPartnerId = null, siblings = [],
                       <Link className="btn" to={`/cases/new?addon_of=${item.case_id}`}>+ เพิ่มแพ็กกายภาพ</Link>
                     )}
                   </div>
-                </section>
+                </ClampSection>
               )}
 
               {/* เรื่องเงินไม่อยู่ในหน้านี้แล้ว — ปล่อยค่าจ้าง/แบ่งส่วน/ดูงวด ทำที่แท็บ "ปล่อยค่าจ้าง"
@@ -1188,7 +1263,7 @@ export default function CaseModal({ caseId, sendPartnerId = null, siblings = [],
 
                   inlineLimit: เคสที่ดูแลต่อเนื่องมีวันละ 2–4 ใบ กางทั้งคลังจะดันทุกอย่างตกจอ
                   ที่เกินไปดูได้ในคลังเต็ม (ปุ่มของ CaseReports เอง) — กติกาเดียวกับฝั่งพนักงาน */}
-              <section>
+              <ClampSection title="รายงานอาการผู้รับบริการ">
                 <div className="section-head">
                   {reportsFoldable ? (
                     <h3>
@@ -1242,16 +1317,12 @@ export default function CaseModal({ caseId, sendPartnerId = null, siblings = [],
                 />
                 {/* ใบที่จะถูกพิมพ์ — ซ่อนอยู่บนจอ โผล่เฉพาะตอนสั่งพิมพ์ (ดู .report-doc ใน index.css) */}
                 <CaseReportDoc caseItem={item} reports={printReports} />
-              </section>
+              </ClampSection>
 
-              {/* ญาติดูสรุปการดูแลผ่าน LINE OA Kin HomeCare — เชิญได้เท่านั้น (ดร. 22 ต.ค. 2569) */}
-              <section>
-                <h3>ญาติที่ดูผ่าน LINE</h3>
-                <FamilyAccess caseId={item.case_id} disabled={item.status === 'cancelled'} />
-              </section>
+              {/* ญาติที่ดูผ่าน LINE ย้ายไปเป็นปุ่มบนแถบล่าง ข้างยกเลิกเคส → popup (FamilyAccessModal · ผู้ใช้ขอ 19 ธ.ค. 2569) */}
 
               {/* ออกใบแจ้งหนี้จากเคสนี้ — ระบบคัดลอกผู้จ่าย/ที่อยู่/ค่าจ้างไปให้เอง */}
-              <section>
+              <ClampSection title="ใบแจ้งหนี้">
                 <h3>ใบแจ้งหนี้</h3>
                 {/* ไม่มีใบเหลืออยู่ (ใบถูกลบ หรือยกเลิกหมดแล้ว / เคสเก่าก่อนมีระบบออกอัตโนมัติ) — ออกใบได้ตรงนี้
                     ปุ่มโผล่เฉพาะตอนไม่มีใบที่ใช้งานอยู่เลย จึงกดพลาดจนได้ใบซ้ำไม่ได้
@@ -1359,11 +1430,11 @@ export default function CaseModal({ caseId, sendPartnerId = null, siblings = [],
                       </div>
                     </div>
                   )}
-              </section>
+              </ClampSection>
 
               {/* ประวัติการทำรายการ — ใครทำอะไรกับเคสนี้บ้าง เก็บทีละครั้ง ไม่ใช่แค่เวลาล่าสุด
                   ย่อไว้เพราะเป็นข้อมูลที่เปิดดูเฉพาะตอนต้องไล่ย้อน ไม่ใช่ของที่ต้องเห็นทุกครั้ง */}
-              <section>
+              <ClampSection title="ประวัติการทำรายการ">
                 <h3>ประวัติการทำรายการ</h3>
                 {events.length === 0 ? (
                   <p className="muted">ยังไม่มีประวัติ (เคสนี้เปิดก่อนระบบเริ่มบันทึก)</p>
@@ -1390,9 +1461,9 @@ export default function CaseModal({ caseId, sendPartnerId = null, siblings = [],
                     )}
                   </>
                 )}
-              </section>
+              </ClampSection>
 
-              <section>
+              <ClampSection title="พนักงานที่รับเคส">
                 <h3>พนักงานที่รับเคส{caseStaff.length > 0 && ` (${caseStaff.length})`}</h3>
 
                 {/* ส่งนัดให้พาร์ทเนอร์แล้ว (11 ธ.ค. 2569) — บอกให้รู้ว่ามีคนดูแลอยู่ ไม่ใช่เคสที่ยังไม่มีใครรับ */}
@@ -1410,6 +1481,7 @@ export default function CaseModal({ caseId, sendPartnerId = null, siblings = [],
                     <div className="assignee" key={m.employee_id}>
                       <div>
                         <strong>{m.name}{m.nickname ? ' (' + m.nickname + ')' : ''}</strong>
+                        {coverText(item, m.position) && <span className="cover-tag">{coverText(item, m.position)}</span>}
                         <p className="muted">
                           <span className="mono">{m.employee_id}</span>
                           {' · '}{POSITION_LABELS[m.position]}
@@ -1444,6 +1516,7 @@ export default function CaseModal({ caseId, sendPartnerId = null, siblings = [],
                       staff={shownStaff}
                       value={pick}
                       wantedPositions={wantedPositions}
+                      coverPositions={coverPositions}
                       emptyText="ยังไม่มีพนักงานตำแหน่งที่ตรงกับเคสนี้"
                       onChange={setPick}
                     />
@@ -1483,14 +1556,17 @@ export default function CaseModal({ caseId, sendPartnerId = null, siblings = [],
                 )}
                 {!terminal && wantedPositions && (
                   <p className="muted assign-hint">
-                    {matchingStaff.length > 0 ? (
-                      <>แสดงเฉพาะ{wantedPositions.map((p) => POSITION_LABELS[p]).join('/')} ({matchingStaff.length} คน)</>
+                    {matchingStaff.length > 0 || coverStaff.length > 0 ? (
+                      <>
+                        แสดง{wantedPositions.map((p) => POSITION_LABELS[p]).join('/')} ({matchingStaff.length} คน)
+                        {coverStaff.length > 0 && <> และตำแหน่งสูงกว่าที่ไปแทนได้ ({coverStaff.length} คน) · ค่าจ้างคิดตามแพ็กเกจ</>}
+                      </>
                     ) : (
                       <>ยังไม่มีพนักงานตำแหน่ง{wantedPositions.map((p) => POSITION_LABELS[p]).join('/')}ในระบบ — เพิ่มพนักงานตำแหน่งนี้ก่อนจึงจะจับคู่ได้</>
                     )}
                   </p>
                 )}
-              </section>
+              </ClampSection>
 
               <section className="modal-meta">
                 <Field label="สร้างเมื่อ" value={formatDate(item.created_at)} />
@@ -1592,6 +1668,22 @@ export default function CaseModal({ caseId, sendPartnerId = null, siblings = [],
                 </button>
               )}
 
+              {/* ญาติดูสรุปการดูแลผ่าน LINE OA Kin HomeCare — เชิญได้เท่านั้น (ดร. 22 ต.ค. 2569)
+                  เดิมเป็นการ์ดกลางหน้าเคส ย้ายมาเป็นปุ่มชิดซ้ายถัดจากยกเลิกเคส (ผู้ใช้ขอ 19 ธ.ค. 2569) */}
+              {/* ปุ่มเป็นโลโก้ LINE อย่างเดียว (ผู้ใช้ขอ 19 ธ.ค. 2569) — ชื่อเต็มอยู่ที่ aria-label / title */}
+              <button
+                className="btn cm-family-btn"
+                onClick={() => setFamilyOpen(true)}
+                aria-label="ญาติที่ดูผ่าน LINE"
+                title="ญาติที่ดูผ่าน LINE"
+              >
+                <svg className="line-logo" viewBox="0 0 24 24" aria-hidden="true">
+                  <rect width="24" height="24" rx="5.5" fill="#06C755" />
+                  <path fill="#fff" d="M12 4.6c-4.7 0-8.5 3.06-8.5 6.84 0 3.39 3.01 6.23 7.07 6.77.28.06.65.18.75.42.08.21.05.55.03.77l-.12.72c-.04.21-.17.84.74.46.9-.38 4.88-2.87 6.66-4.92 1.23-1.35 1.87-2.72 1.87-4.22C20.5 7.66 16.7 4.6 12 4.6z" />
+                  <text x="12" y="13.1" textAnchor="middle" fontFamily="Arial, Helvetica, sans-serif" fontWeight="700" fontSize="4.6" fill="#06C755">LINE</text>
+                </svg>
+              </button>
+
               {/* ไม่มีปุ่ม "เริ่มให้บริการ" แล้ว — สถานะเปลี่ยนเองตามวันเริ่ม/วันสิ้นสุด (ดู caseStage ใน labels.js)
                   กะแรกที่เช็คอินยังดันเคสเป็น in_progress ให้เองเหมือนเดิม */}
 
@@ -1600,43 +1692,7 @@ export default function CaseModal({ caseId, sendPartnerId = null, siblings = [],
                 <button
                   className={`btn ${caseStage(item).key === 'awaiting_close' ? 'primary' : ''}`}
                   disabled={busy}
-                  onClick={async () => {
-                    /* ปิดเคส = ตรึงค่าจ้างของกะที่ทำไปแล้ว — บอกให้รู้ตัวก่อนกด
-                       คนที่ไม่เห็นค่าจ้างไม่มีตัวเลขมาให้เทียบ (server ตัดออกจาก payload)
-                       จึงบอกแค่ว่าเกิดอะไรขึ้น ไม่ใช่ทึกทักว่า "ยังไม่ได้ระบุค่าจ้าง" ทั้งที่อาจระบุไว้แล้ว */
-                    const pay = !seePay
-                      ? '\nค่าจ้างของกะที่ทำไปแล้วจะถูกตรึงตามยอดของเคส'
-                      : item.staff_pay != null
-                        ? `\nค่าจ้างของกะที่ทำไปแล้วจะถูกตรึงตามยอดเคส ${formatBaht(item.staff_pay)}`
-                        : '\nเคสนี้ยังไม่ได้ระบุค่าจ้างพนักงาน — กะที่ทำไปแล้วจะยังไม่มียอด';
-
-                    /* ของค้างที่ต้องบอกก่อนปิด (server กันซ้ำอีกชั้นด้วย force)
-                       กะที่ยังไม่ถึงวันจะถูกยกเลิก ส่วนกะที่ค้างเช็คเอาท์จะไม่มีชั่วโมง/ค่าจ้างเลย */
-                    const today = todayTH();
-                    const upcoming = visits.filter(
-                      (v) => v.status === 'scheduled' && !v.check_in_at && v.visit_date >= today,
-                    ).length;
-                    const openShifts = visits.filter((v) => v.check_in_at && !v.check_out_at).length;
-                    const warn = [
-                      upcoming > 0 && `• ${upcoming} กะที่ยังไม่ถึงวันนัด จะถูกยกเลิก`,
-                      openShifts > 0 && `• ${openShifts} กะที่เช็คอินแล้วแต่ยังไม่เช็คเอาท์ จะไม่ถูกนับชั่วโมง/ค่าจ้าง`,
-                    ].filter(Boolean);
-                    /* ใบร่างที่ยังไม่ได้ออกให้ลูกค้า — ไม่ห้ามปิด (บางเคสไม่เก็บเงินจริง) แต่ต้องเห็นก่อนกด (ตรวจ 11 พ.ย. 2569)
-                       ไม่ส่งผลกับ force: server ถามซ้ำเฉพาะเรื่องกะค้าง */
-                    const drafts = invoices.filter((v) => v.status === 'draft');
-                    const billWarn = drafts.length > 0
-                      ? [`ใบแจ้งหนี้ ${drafts.map((v) => v.invoice_id).join(', ')} ยังเป็นร่าง ยังไม่ได้ออกให้ลูกค้า — ปิดแล้วอย่าลืมออกใบ`]
-                      : [];
-                    if (!(await ask({
-                      title: `ปิดเคส ${caseCode(item.case_id)}?`,
-                      detail: pay.trim() || undefined,
-                      items: [...warn.map((w) => w.replace(/^•\s*/, '')), ...billWarn],
-                      itemsTone: 'warn',
-                      note: 'เคสจะยังอยู่ในระบบเป็นประวัติ และเปิดใหม่ได้ภายหลัง',
-                      confirmLabel: 'ปิดเคส',
-                    }))) return;
-                    run(() => api.closeCase(item.case_id, today, warn.length > 0));
-                  }}
+                  onClick={confirmClose}
                 >
                   ปิดเคส
                 </button>
@@ -1653,6 +1709,14 @@ export default function CaseModal({ caseId, sendPartnerId = null, siblings = [],
                   toast(msg);
                   run(() => Promise.resolve()); // โหลดเคสใหม่ (VN ที่เพิ่งออก · ยอดใบแจ้งหนี้) + บอกหน้ารายการให้รีเฟรช
                 }}
+              />
+            )}
+
+            {familyOpen && (
+              <FamilyAccessModal
+                caseItem={item}
+                disabled={item.status === 'cancelled'}
+                onClose={() => setFamilyOpen(false)}
               />
             )}
 

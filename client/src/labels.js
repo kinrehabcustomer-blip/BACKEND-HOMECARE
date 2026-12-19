@@ -60,6 +60,29 @@ export function positionsForCase({ service_kind, physio_package_id, pkg_staff_ti
   return TIER_POSITIONS[pkg_staff_tier] ?? null;
 }
 
+/** ลำดับขั้นสายดูแล ต่ำ → สูง (CG < NA < PN < RN) — สายบำบัดไม่มีขั้น */
+export const TIER_LADDER = ['caregiver', 'assistant_nurse', 'practical_nurse', 'nurse'];
+
+/**
+ * ตำแหน่งที่สูงกว่าระดับที่ลูกค้าซื้อ ซึ่งส่งไปดูแลแทนได้ — null ถ้าไม่มี (RN · กายภาพ · ยังไม่เลือกบริการ)
+ * ผู้ใช้ขอ 19 ธ.ค. 2569: "ลูกค้าซื้อ NA แต่เราให้ PN หรือ RN ไปดูแลแทน ระบบจะเพิ่มพนักงานไม่ได้"
+ * ช่องเลือกพนักงานโชว์กลุ่มนี้แยกไว้ใต้คนที่ตรงแพ็กเกจ · ตำแหน่งที่ต่ำกว่ายังเลือกไม่ได้
+ * ค่าจ้างและค่าบริการยังคิดตามแพ็กเกจที่ลูกค้าซื้อ (ผู้ใช้เคาะ 19 ธ.ค. 2569) — ไม่มีอะไรฝั่งเงินเปลี่ยน
+ */
+export function coverPositionsForCase(c) {
+  if (c.service_kind === 'physio' || c.physio_package_id) return null;
+  const want = TIER_POSITIONS[c.pkg_staff_tier];
+  if (!want) return null;
+  const up = TIER_LADDER.slice(TIER_LADDER.indexOf(want[0]) + 1);
+  return up.length ? up : null;
+}
+
+/** ป้าย "PN แทน NA" ของคนที่ไปดูแลแทน — null ถ้าตำแหน่งตรงแพ็กเกจหรือไม่ได้อยู่ในกลุ่มที่ไปแทน */
+export function coverText(c, position) {
+  if (!c || !coverPositionsForCase(c)?.includes(position)) return null;
+  return `${POSITION_LABELS[position]} แทน ${c.pkg_staff_tier}`;
+}
+
 export const EMPLOYMENT_TYPE_LABELS = {
   fulltime: 'ประจำ',
   parttime: 'พาร์ทไทม์',
@@ -128,6 +151,8 @@ export function caseStage(c, today = todayTH()) {
   if (c?.status !== 'assigned' && c?.status !== 'in_progress') {
     return { key: c?.status, label: CASE_STATUS_LABELS[c?.status] ?? c?.status };
   }
+  /* ใช้ครบแพ็กแล้ว (server คิดให้ใน pack_used_up · 19 ธ.ค. 2569) = รอยืนยันปิดเคส แม้ยังไม่ถึงวันสิ้นสุด */
+  if (c.pack_used_up) return { key: 'awaiting_close', label: CASE_STAGE_LABELS.awaiting_close };
   const pending = c.start_date ? c.start_date > today : c.status === 'assigned';
   const key = pending ? 'pending_start' : c.end_date && c.end_date <= today ? 'awaiting_close' : 'active';
   return { key, label: CASE_STAGE_LABELS[key] };

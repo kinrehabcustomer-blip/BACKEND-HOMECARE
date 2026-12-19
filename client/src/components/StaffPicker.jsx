@@ -28,6 +28,7 @@ export default function StaffPicker({
   value,
   onChange,
   wantedPositions = null,
+  coverPositions = null, // ตำแหน่งสูงกว่าแพ็กเกจที่ไปแทนได้ (coverPositionsForCase) — แยกเป็นกลุ่มที่สอง
   placeholder = '— เลือกพนักงาน —',
   emptyText = 'ไม่มีพนักงานให้เลือก',
   label = 'เลือกพนักงาน',
@@ -43,7 +44,13 @@ export default function StaffPicker({
   const listRef = useRef(null);
 
   const selected = staff.find((e) => e.employee_id === value) ?? null;
-  const mismatch = (e) => Boolean(wantedPositions) && !wantedPositions.includes(e.position);
+  const isCover = (e) => Boolean(coverPositions) && coverPositions.includes(e.position);
+  const mismatch = (e) => Boolean(wantedPositions) && !wantedPositions.includes(e.position) && !isCover(e);
+  const wantedText = wantedPositions?.map((p) => POSITION_LABELS[p] ?? p).join('/');
+  /* สองกลุ่ม (19 ธ.ค. 2569): คนตรงแพ็กเกจขึ้นก่อน คนตำแหน่งสูงกว่าที่ไปแทนได้ตามมา
+     ไม่มีคนในกลุ่มสูงกว่า = รายการเดียวไม่มีหัวกลุ่ม เหมือนเดิม */
+  const covers = staff.filter(isCover);
+  const mains = covers.length ? staff.filter((e) => !isCover(e)) : staff;
 
   // แผ่นจากขอบล่างบังทั้งจอ — หน้าข้างหลังต้องไม่เลื่อนตามนิ้ว (รายการแบบกางใต้ปุ่มไม่ต้องล็อก)
   useScrollLock(open && sheet);
@@ -128,6 +135,28 @@ export default function StaffPicker({
     };
   }, [open, sheet, place, close]);
 
+  const renderOpt = (e) => (
+    <button
+      key={e.employee_id}
+      type="button"
+      role="option"
+      aria-selected={e.employee_id === value}
+      className={`staff-opt${e.employee_id === value ? ' is-on' : ''}`}
+      onClick={() => pick(e.employee_id)}
+    >
+      <span className="staff-opt-main">
+        <span className="staff-opt-name">{e.first_name} {e.last_name}</span>
+        <span className="staff-opt-sub">
+          <span className="mono">{e.employee_id}</span> · {POSITION_LABELS[e.position] ?? e.position}
+          {' · '}ถืออยู่ {e.active_cases ?? 0} เคส
+        </span>
+      </span>
+      {isCover(e) && <span className={`staff-opt-tag is-cover pos-${e.position}`}>{POSITION_LABELS[e.position]}</span>}
+      {mismatch(e) && <span className="staff-opt-tag">ไม่ตรงระดับ</span>}
+      {e.employee_id === value && <LineIcon name="check" className="staff-opt-check" />}
+    </button>
+  );
+
   const options = (
     <>
       <button
@@ -140,26 +169,22 @@ export default function StaffPicker({
         <span className="staff-opt-name">{placeholder}</span>
       </button>
       {staff.length === 0 && <p className="staff-empty">{emptyText}</p>}
-      {staff.map((e) => (
-        <button
-          key={e.employee_id}
-          type="button"
-          role="option"
-          aria-selected={e.employee_id === value}
-          className={`staff-opt${e.employee_id === value ? ' is-on' : ''}`}
-          onClick={() => pick(e.employee_id)}
-        >
-          <span className="staff-opt-main">
-            <span className="staff-opt-name">{e.first_name} {e.last_name}</span>
-            <span className="staff-opt-sub">
-              <span className="mono">{e.employee_id}</span> · {POSITION_LABELS[e.position] ?? e.position}
-              {' · '}ถืออยู่ {e.active_cases ?? 0} เคส
-            </span>
-          </span>
-          {mismatch(e) && <span className="staff-opt-tag">ไม่ตรงระดับ</span>}
-          {e.employee_id === value && <LineIcon name="check" className="staff-opt-check" />}
-        </button>
-      ))}
+      {covers.length === 0 ? (
+        mains.map(renderOpt)
+      ) : (
+        <>
+          <div role="group" aria-label={`ตรงกับแพ็กเกจ ${wantedText}`}>
+            <p className="staff-group-head" aria-hidden="true">ตรงกับแพ็กเกจ · {wantedText} ({mains.length} คน)</p>
+            {mains.length === 0 && <p className="staff-empty">ไม่มีพนักงาน{wantedText}ให้เลือก</p>}
+            {mains.map(renderOpt)}
+          </div>
+          <div role="group" aria-label="ตำแหน่งสูงกว่า ไปแทนได้" className="staff-group-cover">
+            <p className="staff-group-head is-cover" aria-hidden="true">ตำแหน่งสูงกว่า · ไปแทนได้ ({covers.length} คน)</p>
+            <p className="staff-group-note">ค่าจ้างยังคิดตามแพ็กเกจที่ลูกค้าซื้อ ({wantedText})</p>
+            {covers.map(renderOpt)}
+          </div>
+        </>
+      )}
     </>
   );
 
@@ -184,6 +209,7 @@ export default function StaffPicker({
             <span className="staff-opt-sub">
               <span className="mono">{selected.employee_id}</span> · {POSITION_LABELS[selected.position] ?? selected.position}
               {mismatch(selected) && ' · ไม่ตรงระดับ'}
+              {isCover(selected) && ` · แทน ${wantedText}`}
             </span>
           </span>
         ) : (

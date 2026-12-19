@@ -141,7 +141,7 @@ export default function PatientListPage() {
     <PageRefresh onRefresh={() => setReloadKey((k) => k + 1)} busy={loading}>
       {/* ดีไซน์ v2 (23 พ.ย. 2569): หัวหน้าบนจอคอม (ชื่อ + คำอธิบาย) · มือถือซ่อนแบบ sr-only เหมือนเดิม (admin-data.css)
           ปุ่มเพิ่มยังอยู่ในแถบตัวกรองเหมือนเดิม — CSS ยกไปวางมุมขวาของหัวนี้ */}
-      <header className="page-head kd-head kd-head-list">
+      <header className="page-head kd-head kd-head-list has-ico ph-patients">
         <div>
           <h1>ผู้รับบริการ</h1>
           <p className="muted">ป้ายแดงคือมีประวัติแพ้ยา/แพ้อาหาร · แตะแถวเพื่อดูรายละเอียด</p>

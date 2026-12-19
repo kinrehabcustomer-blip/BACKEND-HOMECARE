@@ -2,6 +2,7 @@ import { sql, transaction } from '../db/index.js';
 import { caseCode } from './caseCode.js';
 import { PHYSIO_BUNDLE } from '../lib/addons.js';
 import { ensurePackageCodes } from '../packages/codes.js';
+import { ensureFormatDays } from '../packages/formatDays.js';
 
 /** ซื้อได้สูงสุดกี่แพ็กในเคสเดียว — เดิม 24 · ผู้ใช้ขอให้ซื้อได้ไม่จำกัด (30 พ.ย. 2569) จึงเหลือแค่เพดานกันพิมพ์ผิด/ตัวเลขล้น
     (ต้องตรงกับ pkg_quantity ใน schema.js/schema.sql · ฐานเดิมที่ CHECK ไว้ 24 ถูกขยายเองใน relaxQuantityCheck) */
@@ -40,6 +41,8 @@ export const ensureAddonLink = () =>
     /* SELECT ของเคสอ้าง pp.code / r.code (รหัสแพ็คเกจ 20 พ.ย. 2569) — ทุกที่ที่อ่านเคสเรียกตัวนี้ก่อนอยู่แล้ว
        จึงพ่วงไว้ที่นี่ที่เดียว แทนการไล่ใส่ทุกจุด · ดู packages/codes.js */
     await ensurePackageCodes();
+    /* pack_used_up ใน SELECT ของเคส (19 ธ.ค. 2569) อ่าน pkg_service_formats.days — คอลัมน์ lazy ของ formatDays.js */
+    await ensureFormatDays();
     /* findById/รายการเคสเรียกตัวนี้ทุกครั้ง (หลัง cold start ทุกรอบ) — ALTER TABLE ขอล็อกทั้งตารางแม้คอลัมน์มีแล้ว
        ถ้ามีทรานแซกชันอื่นถือล็อกแถว cases อยู่จะต้องรอ จึงดูจาก catalog ก่อน (ไม่ล็อกอะไร) มีครบแล้ว = จบ */
     const { n } = await sql.one(

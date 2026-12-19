@@ -827,6 +827,7 @@ export const listQuerySchema = z.object({
      เป็นสตริงที่ truthy ทั้งคู่ — ตัวกรองที่เปิดเองเมื่อส่งค่าอะไรมาก็ได้คือกับดัก */
   no_staff_pay: z.literal('yes').optional(),
   overdue_close: z.literal('yes').optional(),
+  pack_done: z.literal('yes').optional(), // ใช้ครบแพ็กแล้วยังไม่ปิดเคส (19 ธ.ค. 2569)
   closed_no_invoice: z.literal('yes').optional(),
   ending_soon: z.literal('yes').optional(),
   year: z.string().regex(/^\d{4}$/).optional(),

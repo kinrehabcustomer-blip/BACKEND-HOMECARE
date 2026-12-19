@@ -30,7 +30,7 @@ export default function CaseLocationLink({ item }) {
       </svg>
       <span className="case-loc-main">
         <span className="field-label">ลิงก์นำทาง</span>
-        <a className="field-value" href={url} target="_blank" rel="noopener noreferrer">
+        <a className="field-value" href={url} target="_blank" rel="noopener noreferrer" title={url}>
           {url}
         </a>
       </span>

@@ -79,7 +79,7 @@ export default function RevenueBuPage() {
   return (
     <>
       {/* ดีไซน์ v2 (23 พ.ย. 2569): หัวหน้า = ชื่อหน้า + คำอธิบาย · ช่วงเวลาและปุ่ม CSV ชิดขวาในหัว · แท็บแบบเส้นใต้แถวถัดไป */}
-      <header className="page-head ops-head rbu-head">
+      <header className="page-head ops-head rbu-head has-ico ph-revenue-bu">
         <div>
           <h1>รายได้ตาม BU</h1>
           <p className="muted">รายได้ต่อ BU · เทียบช่วงก่อน ปีก่อน และเป้า</p>

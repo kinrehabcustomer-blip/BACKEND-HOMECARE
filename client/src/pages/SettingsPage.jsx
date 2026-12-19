@@ -235,7 +235,7 @@ export default function SettingsPage() {
 
   return (
     <>
-      <header className="page-head kd-head">
+      <header className="page-head kd-head has-ico ph-settings">
         <div>
           <h1>ตั้งค่า</h1>
           <p className="muted">ปรับแต่งการแสดงผล ความปลอดภัยของบัญชี และดูวิธีใช้งาน</p>

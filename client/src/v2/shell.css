@@ -184,7 +184,6 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--brand); }
   background: var(--tone-gray-bg); color: var(--tone-gray-ink); --dot: var(--tone-gray-dot);
 }
 /* ไอคอนสถานะเคสเป็นรูปทรง (mask) — ใช้สีตัวหนังสือ ไม่ใช่สีจุด จะได้คมชัดเท่าข้อความ */
-.badge:is(.case-unassigned, .case-assigned, .case-pending_start, .case-awaiting_close, .case-closed, .case-cancelled)::before { background: currentColor; }
 /* ป้ายข้อความกำกับ (ไม่ใช่สถานะ) — ไม่มีจุด */
 .badge.pay-wait::before,
 .badge.muted-badge::before,
@@ -204,6 +203,67 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--brand); }
 .badge.tone-orange { background: var(--tone-orange-bg); color: var(--tone-orange-ink); --dot: var(--tone-orange-dot); }
 .badge.tone-red { background: var(--tone-red-bg); color: var(--tone-red-ink); --dot: var(--tone-red-dot); }
 .badge.tone-gray { background: var(--tone-gray-bg); color: var(--tone-gray-ink); --dot: var(--tone-gray-dot); }
+
+/* ป้ายสถานะเคสเด่นขึ้น (ผู้ใช้ขอ 19 ธ.ค. 2569 "เปลี่ยนแถบสถานะใหม่ ให้เด่นกว่านี้")
+   ทุกสถานะเคส: ตัวหนา + กรอบสีเดียวกับโทน (พื้นจางอย่างเดียวกลืนกับแถวตาราง)
+   สีบอกสถานะ ส่วนหน้าตา (พื้นจาง · กรอบ · จุด) เหมือนกันทุกสถานะ
+   ไม่ใช้ [class*='case-'] — ป้ายอื่นที่ไม่ใช่สถานะเคส (เช่น case-addon) ต้องไม่โดนไปด้วย */
+.badge:is(.case-unassigned, .case-partner, .case-assigned, .case-pending_start, .case-in_progress, .case-active,
+  .case-awaiting_close, .case-closed, .case-cancelled) {
+  font-weight: 700;
+  border: 1px solid color-mix(in srgb, var(--dot, currentColor) 55%, transparent);
+}
+.table td .badge:is(.case-unassigned, .case-partner, .case-assigned, .case-pending_start, .case-in_progress, .case-active,
+  .case-awaiting_close, .case-closed, .case-cancelled) {
+  /* ขนาดเดิมของป้ายในตาราง (26px · 12px) — รอบแรกขยายเป็น 30px/13px แล้วป้ายทึบดูเทอะทะเกินแถว (ผู้ใช้: "ปรับขนาดให้พอดี") */
+  min-height: 1.625rem;
+  padding-inline: 0.625rem;
+  gap: 0.3125rem;
+  font-size: 0.75rem;
+}
+/* สีไม่ซ้ำกันทุกสถานะ (ผู้ใช้ขอ 19 ธ.ค. 2569 "ใช้สีที่แตกต่างกันแต่ละสถานะ") — พื้นจาง + กรอบ + จุด แบบเดียวกันทุกสถานะ
+     ยังไม่จับคู่พนักงาน = ส้ม · รอยืนยันปิดเคส = ม่วง · ส่งให้พาร์ทเนอร์ = ชมพู (บริษัทภายนอก) · รอเริ่ม = ฟ้า
+     กำลังให้บริการ = ทอง · ปิดเคส = เขียว (จบเรียบร้อย) · ยกเลิก = เทา
+   ม่วง/ชมพูไม่มีในชุด --tone-* จึงประกาศเฉพาะที่นี่ (ทั้งสองธีม) · เดิมพาร์ทเนอร์เขียวหัวเป็ด ใกล้กับปิดเคส (เขียว) เกินไป */
+:root { --case-close-bg: #efe7fb; --case-close-ink: #5b34a8; --case-close-dot: #7046c2; --case-partner-bg: #fce8f1; --case-partner-ink: #a3215e; --case-partner-dot: #c93a7b; }
+:root[data-theme='dark'] { --case-close-bg: #2a1f45; --case-close-ink: #c4a8f5; --case-close-dot: #a07ce6; --case-partner-bg: #3a1828; --case-partner-ink: #f3a3c6; --case-partner-dot: #e0699e; }
+/* ทุกสถานะหน้าตาเดียวกัน (ผู้ใช้ 19 ธ.ค. 2569 "บางสถานะยังใช้ design คนละแบบ แก้ให้ใช้ design เดียวกันให้หมด")
+   เดิม ยังไม่จับคู่/รอยืนยันปิดเคส เป็นพื้นทึบตัวขาว + ไอคอนรูปทรง — ตอนนี้พื้นจาง + กรอบ + จุดสีเหมือนทุกสถานะ แยกกันด้วยสีอย่างเดียว */
+.badge.case-unassigned,
+:root[data-theme='dark'] .badge.case-unassigned {
+  background: var(--tone-orange-bg); color: var(--tone-orange-ink); --dot: var(--tone-orange-dot);
+}
+.badge.case-awaiting_close,
+:root[data-theme='dark'] .badge.case-awaiting_close {
+  background: var(--case-close-bg); color: var(--case-close-ink); --dot: var(--case-close-dot);
+}
+.badge.case-partner,
+:root[data-theme='dark'] .badge.case-partner {
+  background: var(--case-partner-bg); color: var(--case-partner-ink); --dot: var(--case-partner-dot);
+}
+/* ปิดเคส = จบเรียบร้อย (เขียว) แยกจากยกเลิก (เทา) — เดิมเทาเหมือนกันทั้งคู่ */
+.badge.case-closed,
+:root[data-theme='dark'] .badge.case-closed {
+  background: var(--tone-green-bg); color: var(--tone-green-ink); --dot: var(--tone-green-dot);
+}
+/* ยกเลิก = เทาทั้งสองธีม (ธีมมืดเดิมของ warm-clarity เป็นแดง) — .badge ซ้ำสองครั้งเพื่อชนะ :is(... .badge.pay-wait.is-late ...)
+   ของ warm-clarity ซึ่ง :is นับ specificity ของตัวที่สูงสุดในวงเล็บ (3 คลาส) */
+:root[data-theme='dark'] .badge.badge.case-cancelled { background: var(--tone-gray-bg); color: var(--tone-gray-ink); --dot: var(--tone-gray-dot); }
+/* ปิดเคส/ยกเลิก = จบแล้ว ถอยไปข้างหลัง (ตัวไม่หนา) ให้สถานะที่ยังเดินอยู่เด่นกว่า */
+.badge:is(.case-closed, .case-cancelled) { font-weight: 600; }
+/* เครื่องหมายหน้าป้าย = จุดกลมสีของสถานะ ทุกสถานะ (เลิกใช้ไอคอนรูปทรง คน+บวก/นาฬิกา/ธง/ติ๊ก/กากบาท/อาคาร
+   ของ warm-clarity + index.css) — ล้าง mask แล้ววาดจุดแบบเดียวกับ "กำลังให้บริการ" (ตัวนั้นยังมีวงแสงกะพริบช้าของมันเอง)
+   .badge ซ้ำ = ชนะ .badge.badge-flat:is(...) และ .badge.case-partner::before ที่ประกาศไว้ก่อน */
+.badge.badge:is(.case-unassigned, .case-partner, .case-assigned, .case-pending_start, .case-awaiting_close, .case-closed, .case-cancelled)::before,
+.table td .badge:is(.case-unassigned, .case-partner, .case-assigned, .case-pending_start, .case-awaiting_close, .case-closed, .case-cancelled)::before {
+  width: 0.4375rem;
+  height: 0.4375rem;
+  margin: 0 0.1875rem;
+  border-radius: 50%;
+  -webkit-mask: none;
+  mask: none;
+  background: var(--dot, currentColor);
+}
 
 /* =====================================================================================
    ปุ่มสลับมุมมอง (.seg) — รางเทาอุ่นไม่มีกรอบ ตัวที่เลือกเป็นแผ่นขาวยก (36px)
@@ -849,3 +909,56 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--brand); }
 }
 .login-aside-brand .brand-logo { height: 3rem; width: auto; }
 .login-brand .brand-logo.login-logo { height: 3.25rem; width: auto; }
+
+
+/* =====================================================================================
+   หัวหน้าแบบ A (ผู้ใช้เลือก 19 ธ.ค. 2569) — กล่องไอคอนทองอ่อนหน้าชื่อหน้า · ชื่อ Prompt + คำอธิบายใต้ชื่อ · ปุ่มหลักชิดขวา (ตัวเดิม)
+   ไม่แก้โครง JSX ของหัว (h1 / p ยังเป็นลูกของ div แรก — กฎเดิม "> div > .muted" ใช้ได้ต่อ)
+   div แรกเป็นกริดสองช่อง: ::before = กล่อง · ::after = ไอคอน (mask สีทอง) วางซ้อนในช่องเดียวกัน
+   หน้าใส่ .has-ico + .ph-<ชื่อ> ที่ <header className="page-head …"> · ไอคอนอยู่ที่ --ph-ico ด้านล่าง
+   ===================================================================================== */
+.page-head.has-ico > div:first-child {
+  display: grid;
+  grid-template-columns: 3rem minmax(0, 1fr);
+  grid-auto-rows: auto;
+  column-gap: 0.875rem;
+  align-items: center;
+}
+.page-head.has-ico > div:first-child > * { grid-column: 2; }
+.page-head.has-ico > div:first-child::before,
+.page-head.has-ico > div:first-child::after {
+  content: '';
+  grid-column: 1;
+  grid-row: 1 / span 2;
+  align-self: center;
+  justify-self: center;
+}
+.page-head.has-ico > div:first-child::before {
+  width: 3rem; height: 3rem;
+  border-radius: 0.875rem;
+  background: var(--brand-soft);
+}
+.page-head.has-ico > div:first-child::after {
+  width: 1.5rem; height: 1.5rem;
+  background: var(--brand);
+  -webkit-mask: var(--ph-ico) center / contain no-repeat;
+  mask: var(--ph-ico) center / contain no-repeat;
+}
+@media (max-width: 600px) {
+  .page-head.has-ico > div:first-child { grid-template-columns: 2.5rem minmax(0, 1fr); column-gap: 0.75rem; }
+  .page-head.has-ico > div:first-child::before { width: 2.5rem; height: 2.5rem; border-radius: 0.75rem; }
+  .page-head.has-ico > div:first-child::after { width: 1.25rem; height: 1.25rem; }
+}
+.page-head.ph-dashboard { --ph-ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='3' width='7' height='9' rx='1.5'/%3E%3Crect x='14' y='3' width='7' height='5' rx='1.5'/%3E%3Crect x='14' y='12' width='7' height='9' rx='1.5'/%3E%3Crect x='3' y='16' width='7' height='5' rx='1.5'/%3E%3C/svg%3E"); }
+.page-head.ph-cases { --ph-ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='5' y='4' width='14' height='17' rx='2'/%3E%3Cpath d='M9 4V3h6v1M9 4v2h6V4M9 11h6M9 15h4'/%3E%3C/svg%3E"); }
+.page-head.ph-patients { --ph-ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='7.5' r='3.5'/%3E%3Cpath d='M5 20.5c0-3.6 3.1-6.3 7-6.3s7 2.7 7 6.3'/%3E%3C/svg%3E"); }
+.page-head.ph-customers { --ph-ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='9' cy='8' r='3.3'/%3E%3Cpath d='M3 20c0-3.3 2.7-5.8 6-5.8s6 2.5 6 5.8'/%3E%3Cpath d='M15.5 4.9a3.2 3.2 0 0 1 0 6.2M17.5 14.4c2 .6 3.5 2.6 3.5 5.6'/%3E%3C/svg%3E"); }
+.page-head.ph-employees { --ph-ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='4' y='5' width='16' height='15' rx='2'/%3E%3Cpath d='M9 5V3.5h6V5'/%3E%3Ccircle cx='12' cy='11' r='2.4'/%3E%3Cpath d='M8 17c.6-1.8 2.1-2.8 4-2.8s3.4 1 4 2.8'/%3E%3C/svg%3E"); }
+.page-head.ph-invoices { --ph-ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 3h12v18l-3-2-3 2-3-2-3 2z'/%3E%3Cpath d='M9 8h6M9 12h6M9 16h3'/%3E%3C/svg%3E"); }
+.page-head.ph-attendance { --ph-ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='8.5'/%3E%3Cpath d='M12 7.5V12l3 2'/%3E%3C/svg%3E"); }
+.page-head.ph-payroll { --ph-ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='6' width='18' height='13' rx='2.5'/%3E%3Cpath d='M3 10h18'/%3E%3Cpath d='M16 14.5h2'/%3E%3Cpath d='M6 6l9-3 1.5 3'/%3E%3C/svg%3E"); }
+.page-head.ph-revenue { --ph-ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 20h18'/%3E%3Cpath d='M5 16l4.5-5 3.5 3 6-7'/%3E%3Cpath d='M15 7h4v4'/%3E%3C/svg%3E"); }
+.page-head.ph-revenue-bu { --ph-ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3a9 9 0 1 0 9 9h-9z'/%3E%3Cpath d='M15 3.5A9 9 0 0 1 20.5 9H15z'/%3E%3C/svg%3E"); }
+.page-head.ph-reviews { --ph-ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8L3.5 9.7l5.9-.9z'/%3E%3C/svg%3E"); }
+.page-head.ph-settings { --ph-ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 7h10M18 7h2M4 17h4M12 17h8'/%3E%3Ccircle cx='16' cy='7' r='2'/%3E%3Ccircle cx='10' cy='17' r='2'/%3E%3C/svg%3E"); }
+.page-head.ph-system { --ph-ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3Cpath d='M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z'/%3E%3C/svg%3E"); }

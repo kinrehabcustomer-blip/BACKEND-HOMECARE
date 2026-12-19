@@ -19,7 +19,17 @@
 }
 .case-loc-ico { width: 1.125rem; height: 1.125rem; color: var(--brand); }
 .case-loc-main { display: flex; flex-direction: column; gap: 0.125rem; min-width: 0; }
-.case-loc-main .field-value { font-size: 0.875rem; overflow-wrap: anywhere; color: var(--brand); }
+/* ลิงก์บรรทัดเดียว ตัดท้ายด้วย … (ผู้ใช้ 19 ธ.ค. 2569 "ปรับขนาดให้พอดี" — เดิมตัดคำกลาง URL ยาว 4 บรรทัด)
+   URL เต็มยังอยู่ที่ href / title / ปุ่มคัดลอก · ต้องชนะ .detail-modal.case-modal .field-value (15px สีเข้ม) จึงเติม :is() */
+:is(.case-loc-main, .detail-modal.case-modal .case-loc-main) .field-value {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: var(--brand);
+}
 .case-loc-copy { flex: none; display: inline-flex; align-items: center; gap: 0.375rem; }
 .case-loc-status { grid-column: 2 / -1; font-size: 0.75rem; }
 .case-loc-status:empty { display: none; }
@@ -218,6 +228,61 @@
 @media (min-width: 901px) {
   .detail-modal.case-modal .cm-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 }
+
+/* =====================================================================================
+   การ์ดขนาดคงที่ (ClampSection · ผู้ใช้ขอ 19 ธ.ค. 2569 "ให้คงขนาดการ์ดเท่าเดิมตลอด
+   ข้อมูลมากกว่าการ์ดให้ย่อ แล้วเปิดดูเต็มเป็น popup ได้")
+   · จอกว้าง (สองคอลัมน์): การ์ดสี่ใบบนสูงตามใบที่ยาวกว่าในแถว (เพดาน --clamp-h) ซ้าย-ขวาเสมอกันเสมอ
+   · การ์ดเต็มความกว้างด้านล่าง + จอแคบ (คอลัมน์เดียว): สูงได้ไม่เกินเพดาน — การ์ดที่ข้อมูลน้อยไม่กลายเป็นกล่องโล่ง
+   ล้น = จางท้ายการ์ด + ปุ่ม "ดูทั้งหมด" (ป๊อปอัปเนื้อหาเต็ม) · ปรับความสูงที่ --clamp-h
+   ===================================================================================== */
+.detail-modal.case-modal .clamp-card {
+  --clamp-h: 18rem;
+  position: relative;
+  box-sizing: border-box;
+  max-height: var(--clamp-h);
+  overflow: clip; /* ไม่ใช่กล่องเลื่อน — Tab ไปโดนของที่ถูกตัดแล้วเนื้อหาไม่เลื่อนเพี้ยน (ดูเต็มที่ป๊อปอัป) */
+}
+/* ลดจาก 26rem (ผู้ใช้: "ขนาดแต่ละการ์ดกินพื้นที่เกินไป" 19 ธ.ค. 2569) — ยังสูงคงที่ แค่เตี้ยลง */
+.detail-modal.case-modal .cm-col > .clamp-card { --clamp-h: 22rem; }
+/* การ์ดเป็น flex column — ลูกห้ามหดตัวเพื่อยัดให้พอ ต้องล้นออกแล้วถูกตัดแทน */
+.detail-modal.case-modal .clamp-card > * { flex-shrink: 0; }
+/* จอกว้าง: การ์ดสี่ใบบนวางเป็นตาราง 2×2 (คอลัมน์ห่อหายไป · display: contents) — ซ้ายบน/ขวาบน เป็นแถวเดียวกันจริง
+   แต่ละแถวสูงเท่าใบที่ข้อมูลยาวกว่า ไม่เกินเพดาน --clamp-h · สองใบในแถวยืดให้สูงเท่ากันเสมอ
+   (ผู้ใช้ 19 ธ.ค. 2569: "2 การ์ดนี้ลดขนาดได้มั้ย" — เดิมสูงตายตัว 22rem เคสข้อมูลน้อยจึงโล่งครึ่งใบ) */
+@media (min-width: 901px) {
+  .detail-modal.case-modal .cm-grid { grid-auto-flow: column; grid-template-rows: auto auto; align-items: stretch; }
+  .detail-modal.case-modal .cm-grid > .cm-col { display: contents; }
+}
+.detail-modal.case-modal .clamp-card > .clamp-more {
+  position: absolute;
+  left: 0; right: 0; bottom: 0;
+  display: flex;
+  justify-content: center;
+  margin: 0;
+  padding: 2.75rem 1.25rem 0.875rem;
+  background: linear-gradient(to bottom, color-mix(in srgb, var(--surface) 0%, transparent), var(--surface) 60%);
+  pointer-events: none; /* ทับแค่ภาพจาง — กดของในการ์ดที่ยังเห็นอยู่ได้ */
+}
+.detail-modal.case-modal .clamp-more .btn {
+  pointer-events: auto;
+  min-height: 2.5rem;
+  padding: 0 1.125rem;
+  border-radius: 999px;
+  font-weight: 600;
+  box-shadow: 0 4px 14px rgb(36 31 23 / 10%);
+}
+
+/* ป๊อปอัปเนื้อหาเต็ม — กล่องเดียวกับป๊อปอัปเคส แคบกว่า · หัวป๊อปอัปคือชื่อการ์ด จึงซ่อน h3 ในการ์ดที่ซ้ำ (ปุ่มในหัวการ์ดยังอยู่) */
+.modal.detail-modal.case-modal.clamp-pop { max-width: 46rem; }
+@media (min-width: 601px) {
+  .detail-modal.case-modal.clamp-pop .field-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.875rem; }
+}
+.detail-modal.case-modal.clamp-pop .modal-head h2 { font-size: 1.25rem; }
+.detail-modal.case-modal.clamp-pop .modal-body > section > h3:first-child,
+.detail-modal.case-modal.clamp-pop .modal-body > section > .section-head > h3 { display: none; }
+.detail-modal.case-modal.clamp-pop .modal-body > section > .section-head { justify-content: flex-end; }
+.detail-modal.case-modal.clamp-pop .modal-body > section > .section-head:empty { display: none; }
 
 /* เครื่องหมาย ✓ (ไอคอนเส้น) ใช้เป็น mask ของ ::after — สีตาม currentColor */
 .cv-modal, .move-dialog {
@@ -737,3 +802,70 @@
 .report-list .report-copy :is(select, .picker-btn) { min-height: 3rem; border-radius: 0.75rem; font-size: 0.9375rem; font-weight: 400; }
 .report-list .report-copy p { font-size: 0.8125rem; line-height: 1.5; color: var(--muted); }
 .report-list .backfill-visit { display: flex; flex-direction: column; gap: 0.5rem; margin-bottom: 1rem; font-size: 0.875rem; font-weight: 600; color: var(--heading); }
+
+/* =====================================================================================
+   การ์ดตารางกะ/ตารางนัดในหน้าเคส — แบบ A (ผู้ใช้เลือก 19 ธ.ค. 2569)
+   ตัวเลขใช้ไปแล้ว/เหลือใหญ่ขึ้น · กล่องเด่น "นัดถัดไป" · รายการกะใกล้วันนี้พร้อมสถานะ (SchedulePeek)
+   ===================================================================================== */
+.detail-modal.case-modal .pack-summary.is-plain .vs-used strong { font-size: 1.875rem; }
+.detail-modal.case-modal .pack-summary.is-plain .vs-left strong { font-size: 1.75rem; line-height: 1; }
+.detail-modal.case-modal .pack-summary.is-plain .vs-used-total { font-size: 0.9375rem; }
+
+.sched-peek { display: flex; flex-direction: column; gap: 0.5rem; }
+.sched-peek .sp-label { margin: 0 0 0.25rem; font-size: 0.75rem; font-weight: 600; color: var(--muted); letter-spacing: 0.02em; }
+.sp-next {
+  display: flex; align-items: center; gap: 0.875rem;
+  padding: 0.5rem 0.75rem; border-radius: 0.75rem; background: var(--brand-soft);
+}
+.sp-date {
+  flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  width: 2.875rem; padding: 0.25rem 0; border-radius: 0.5rem; background: var(--surface);
+}
+.sp-date small { font-size: 0.6875rem; color: var(--muted); line-height: 1.3; }
+.sp-date b { font-size: 1.125rem; line-height: 1.1; color: var(--heading, var(--text)); font-variant-numeric: tabular-nums; }
+.sp-next-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.sp-next-main > b { font-size: 1.0625rem; color: var(--heading, var(--text)); font-variant-numeric: tabular-nums; }
+.sp-sub { font-size: 0.8125rem; color: var(--muted); }
+.sp-who { flex: none; display: inline-flex; align-items: center; gap: 0.5rem; max-width: 45%; font-size: 0.875rem; }
+.sp-who .team-dot { border-color: var(--brand-soft); }
+.sp-who-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sp-who-none { color: var(--muted); font-size: 0.8125rem; }
+.sp-empty {
+  margin: 0; padding: 0.75rem 0.875rem; border: 1px dashed var(--border); border-radius: 0.75rem;
+  font-size: 0.875rem; color: var(--muted);
+}
+.sp-list { margin: 0; padding: 0; list-style: none; }
+.sp-list li {
+  display: flex; align-items: center; gap: 0.75rem;
+  padding: 0.375rem 0; border-top: 1px solid var(--border); font-size: 0.875rem;
+}
+.sp-list li:first-child { border-top: 0; }
+.sp-d { flex: none; width: 4.5rem; font-weight: 600; color: var(--heading, var(--text)); font-variant-numeric: tabular-nums; }
+.sp-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.sp-chip { flex: none; padding: 0.125rem 0.5rem; border-radius: 999px; font-size: 0.75rem; font-weight: 600; white-space: nowrap; }
+.sp-chip.st-scheduled { background: var(--tone-blue-bg);   color: var(--tone-blue-ink); }
+.sp-chip.st-working   { background: var(--tone-gold-bg);   color: var(--tone-gold-ink); }
+.sp-chip.st-stale     { background: var(--tone-orange-bg); color: var(--tone-orange-ink); }
+.sp-chip.st-done      { background: var(--tone-green-bg);  color: var(--tone-green-ink); }
+.sp-chip.st-missed    { background: var(--tone-red-bg);    color: var(--tone-red-ink); }
+@media (max-width: 600px) {
+  .sp-next { gap: 0.625rem; padding: 0.625rem 0.75rem; }
+  .sp-who-name { display: none; }
+}
+
+/* ปุ่ม "ญาติที่ดูผ่าน LINE" บนแถบล่างของหน้าเคส (ผู้ใช้ขอ 19 ธ.ค. 2569 — ย้ายจากการ์ดกลางหน้า)
+   จอคอม: ชิดซ้ายต่อจาก "ยกเลิกเคส" (ซึ่งถูกดึงไปซ้ายสุดด้วย order: -1) แล้วช่องว่างดันปุ่มอื่นไปขวา
+   เคสจบแล้วไม่มีปุ่มยกเลิก — ปุ่มนี้ชิดซ้ายเอง · จอแคบ (กริดสองคอลัมน์) ใช้ลำดับปกติ */
+.detail-modal.case-modal .modal-foot > .cm-family-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.detail-modal.case-modal .modal-foot > .cm-family-btn .line-logo { display: block; width: 1.625rem; height: 1.625rem; }
+@media (min-width: 601px) {
+  /* ปุ่มจัตุรัสเท่าความสูงปุ่มอื่น (จอแคบเป็นช่องกริด กว้างตามช่อง โลโก้อยู่กลาง) */
+  .detail-modal.case-modal .modal-foot > .cm-family-btn { order: -1; margin-right: auto; aspect-ratio: 1; padding: 0; }
+  .detail-modal.case-modal .modal-foot > .btn.danger-ghost:has(~ .cm-family-btn) { margin-right: 0; }
+}
+
+/* popup ญาติที่ดูผ่าน LINE — เนื้อในเดิมของการ์ด ใส่ช่องไฟเท่าการ์ดในหน้าเคส */
+.family-access-modal .modal-body { display: flex; flex-direction: column; gap: 0.875rem; }
+.family-access-modal .modal-head .muted { margin: 0.125rem 0 0; font-size: 0.875rem; }

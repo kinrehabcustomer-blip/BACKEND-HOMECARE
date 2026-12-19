@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../api.js';
 import CaseModal from '../components/CaseModal.jsx';
@@ -13,6 +13,8 @@ import SearchSelect from '../components/SearchSelect.jsx';
 import FilterBar from '../components/FilterBar.jsx';
 import LoadMore from '../components/LoadMore.jsx';
 import { AddonLines } from '../components/CaseAddons.jsx';
+import TeamAvatars from '../components/TeamAvatars.jsx';
+import { useCan } from '../auth.jsx';
 import { useIsMobile } from '../lib/mobile.js';
 import { useLoadMore } from '../lib/loadMore.js';
 
@@ -25,8 +27,8 @@ const SORTABLE = {
      กดครั้งแรกได้ "ใหม่ → เก่า" เลย เพราะคนกดอยากเห็นเคสล่าสุด */
   created_at: { label: '#', hint: 'เรียงตามวันที่เปิดเคส (กดสลับ ใหม่ → เก่า / เก่า → ใหม่)', firstOrder: 'desc' },
   case_id: { label: 'รหัสเคส', hint: 'เรียงตามรหัสผู้รับบริการ (KN)' },
-  title: { label: 'บริการ / ผู้รับบริการ', hint: 'เรียงตามชื่อบริการ' },
-  start_date: { label: 'เริ่ม / ค่าจ้าง', hint: 'เรียงตามวันเริ่มให้บริการ' },
+  title: { label: 'บริการ', hint: 'เรียงตามชื่อบริการ' },
+  start_date: { label: 'วันที่เริ่ม', hint: 'เรียงตามวันเริ่มให้บริการ' },
 };
 
 /* ค่าเริ่มต้น = ใหม่สุด (วันที่เปิดเคส) — ตัวเลือกเรียงตามรหัสเคสถูกเอาออกจากเมนู (ผู้ใช้ขอ 16 พ.ย. 2569)
@@ -41,11 +43,34 @@ const DEFAULTS = { sort: 'created_at', order: 'desc', per_page: '20', page: '1' 
    เลือกพร้อมกับสถานะจริงได้ แต่ไม่มีใครต้องการ (ทุกตัวบังคับสถานะของตัวเองอยู่แล้ว) */
 const PSEUDO_STATUS = {
   overdue_close: 'เลยกำหนดปิดเคส',
+  pack_done: 'ใช้ครบแพ็กแล้ว (ยังไม่ปิด)',
   no_staff_pay: 'ยังไม่ตั้งค่าจ้าง',
   closed_no_invoice: 'ปิดแล้วยังไม่มีใบแจ้งหนี้',
   ending_soon: 'ใกล้ครบกำหนด (ยังไม่ต่อ)',
 };
 const PSEUDO_KEYS = Object.keys(PSEUDO_STATUS);
+
+/* ทีมดูแลของแถว — คอลัมน์ "ทีม" (TeamAvatars) · คนหลัก → ทีมดูแล → นักกายภาพของแพ็กเสริม → พาร์ทเนอร์
+   c.team มาจาก server (cases/repo.js · 19 ธ.ค. 2569) · server รุ่นเก่าไม่มี = ใช้ชื่อคนหลักเท่าที่มี
+   นักกายภาพของแพ็กเสริมที่เป็นคนเดียวกับในทีมแล้ว ไม่นับซ้ำ (แค่ติดป้ายเพิ่ม) */
+function splitName(full = '') {
+  const [first_name = '', ...rest] = full.trim().split(/\s+/);
+  return { first_name, last_name: rest.join(' ') };
+}
+function teamOf(c) {
+  const people = (c.team ?? (c.assigned_name ? [{ employee_id: c.assigned_to, ...splitName(c.assigned_name), lead: true }] : []))
+    .map((m) => ({ ...m, key: m.employee_id, tag: m.lead && (c.team?.length ?? 0) > 1 ? 'คนหลัก' : null }));
+  for (const a of c.physio_addons ?? []) {
+    if (!a.assigned_name) continue;
+    const same = people.find((p) => p.employee_id && p.employee_id === a.assigned_to);
+    if (same) { same.tag = [same.tag, 'กายภาพ'].filter(Boolean).join(' · '); continue; }
+    people.push({ key: `addon-${a.case_id}`, employee_id: a.assigned_to, ...splitName(a.assigned_name), tag: 'กายภาพ' });
+  }
+  if (!people.length && c.partner_name) {
+    people.push({ key: 'partner', first_name: c.partner_name, last_name: '', tag: 'พาร์ทเนอร์' });
+  }
+  return people;
+}
 
 export default function CaseListPage() {
   const [params, setParams] = useSearchParams();
@@ -54,6 +79,7 @@ export default function CaseListPage() {
   const [periods, setPeriods] = useState([]);
   const [staff, setStaff] = useState([]);
   const [result, setResult] = useState(null);
+  const [loadedAt, setLoadedAt] = useState(null); // เวลาที่ดึงรายการล่าสุด — โชว์ใต้ชื่อหน้า (หัวหน้าแบบ A)
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(true);
   const [reloadKey, setReloadKey] = useState(0); // เด้งค่าเพื่อดึงรายการใหม่หลังแก้ไขใน popup
@@ -79,6 +105,8 @@ export default function CaseListPage() {
   const page = Math.max(1, Number(get('page')) || 1);
   /* มือถือไม่มีแถบเลื่อนหน้า — โหลดหน้า 1 แล้วต่อท้ายไปเรื่อยๆ ตอนเลื่อนลง (useLoadMore) · จอกว้างตาม ?page= เหมือนเดิม */
   const mobile = useIsMobile();
+  // ลิงก์ "ดูข้อมูล" ในแผงทีม — เฉพาะคนที่เปิดหน้าพนักงานได้ (สิทธิ์ employees) ไม่งั้นกดแล้วเจอหน้าไม่มีสิทธิ์
+  const canOpenEmployee = useCan('employees');
   const effPage = mobile ? 1 : page;
   // เงื่อนไขของผลหน้า 1 ชุดล่าสุด — ใช้ขอหน้าถัดไปด้วยเงื่อนไขเดียวกันเป๊ะ
   const lastQuery = useRef({});
@@ -149,6 +177,7 @@ export default function CaseListPage() {
           if (cancelled) return; // ผลของเงื่อนไขเก่าที่มาถึงช้ากว่า ต้องไม่ทับผลของเงื่อนไขปัจจุบัน
           lastQuery.current = query;
           setResult(data);
+          setLoadedAt(new Date());
           setError(null); // สำเร็จแล้วต้องล้าง error ของรอบก่อน ไม่งั้นเน็ตสะดุดครั้งเดียวหน้าค้างเป็น error ตลอด
         })
         .catch((err) => !cancelled && setError(err.message))
@@ -236,10 +265,15 @@ export default function CaseListPage() {
     <PageRefresh onRefresh={() => setReloadKey((k) => k + 1)} busy={loading}>
       {/* ดีไซน์ v2 (23 พ.ย. 2569): หัวหน้า = ชื่อหน้า + จำนวนเคสตามตัวกรองตอนนี้ (ตัวเลขเดียวกับที่ server ส่งมากับรายการ)
           มือถือซ่อนทั้งหัว (ดีไซน์มือถือเริ่มที่แถบค้นหา) — h1 ยังอยู่ให้โปรแกรมอ่านหน้าจอ */}
-      <header className="page-head ops-head case-head">
+      <header className="page-head ops-head case-head has-ico ph-cases">
         <div>
           <h1>เคส</h1>
-          {result && <p className="muted">ทั้งหมด {Number(result.pagination.total).toLocaleString('th-TH')} เคส{filtered ? ' (ตามตัวกรอง)' : ''}</p>}
+          {result && (
+            <p className="muted">
+              ทั้งหมด {Number(result.pagination.total).toLocaleString('th-TH')} เคส{filtered ? ' (ตามตัวกรอง)' : ''}
+              {loadedAt && <> · อัปเดตล่าสุด {loadedAt.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' })} น.</>}
+            </p>
+          )}
         </div>
       </header>
 
@@ -317,33 +351,32 @@ export default function CaseListPage() {
 
         {/* จอแคบ: ให้ตารางเลื่อนแนวนอนในกล่องของตัวเอง ไม่ดันทั้งหน้าให้เลื่อนตาม */}
         <div className="table-wrap">
-          <table className="table table-cards table-2line table-indexed case-table">
+          <table className="table table-cards table-indexed case-table case-table-b">
             <colgroup>
-              {/* จัดวางใหม่ (ผู้ใช้ขอ 20 พ.ย. 2569 "ช่องไฟเหลือเยอะ · ให้ข้อความขาดน้อยที่สุด")
-                  เดิมทุกคอลัมน์เป็น % — จอกว้าง #/รหัสเคส/เบอร์โทร กินที่เปล่า ๆ เกือบ 500px ขณะที่บริการ/พนักงานโดน … ตัด
-                  ตอนนี้: คอลัมน์ที่เนื้อหายาวคงที่ (ลำดับ · รหัสเคส · วันเริ่ม · ป้ายสถานะ) กว้างคงที่พอดีเนื้อหา
-                  พนักงาน 22% (สองชื่อเต็มบรรทัด ตกบรรทัดได้) · บริการได้ที่เหลือทั้งหมด · เบอร์โทรรวมเข้าบรรทัดผู้รับบริการ (เคสส่วนใหญ่ไม่มีเบอร์ คอลัมน์เป็น — ทั้งแถบ)
-                  สถานะ 10.5rem = ป้ายยาวสุด "ยังไม่จับคู่พนักงาน" (139px) + ช่องว่างสองข้าง
-                  พนักงาน 22% → 13rem คงที่ ("ขยับแถบสถานะมาให้พอดี") — หลายคนขึ้นคนละบรรทัดแล้ว ชื่อเดียวยาวสุด ~180px
-                  จอกว้าง 22% เหลือที่ว่างเกือบ 200px ระหว่างชื่อกับป้ายสถานะ ที่เหลือคืนให้คอลัมน์บริการ
-                  13 → 10.75rem ("แบ่งช่องไฟระหว่าง column ให้เท่ากัน") — ชื่อยาวสุดที่เจอ ~142px + ช่องในสองข้าง
-                  (แคบกว่านี้ชื่อยาวจะถูกตัดกลางคำ) · วันเริ่ม 8 → 8.75rem
-                  วัดจริงที่จอ 1280/1366: ช่องว่าง วันเริ่ม→พนักงาน 63–74px · พนักงาน→สถานะ 67–82px (เดิม 52–62 กับ 106–119) */}
-              <col style={{ width: '3.25rem' }} />
-              <col style={{ width: '9.5rem' }} />
+              {/* แบบ B (ผู้ใช้เลือก 19 ธ.ค. 2569) — เรื่องละคอลัมน์ แถวเดียว สูงเท่ากันทุกแถว
+                  ความกว้าง = max(ขั้นต่ำที่เนื้อหาพอดี, สัดส่วนของกล่องตาราง) — cqi = 1% ของ .table-wrap (container ใน admin-ops.css)
+                  จอแคบ: ทุกคอลัมน์ได้ขั้นต่ำ บริการได้ที่เหลือ · จอกว้าง: ทุกคอลัมน์ขยายตามสัดส่วนที่ใช้พื้นที่จริง
+                  (บริการ ~27% · ผู้รับบริการ 16% · สถานะ 14% · รหัสเคส 12% · วันที่ 10.5% · ค่าจ้าง/ทีม 8.5% · ลำดับ 3.5%)
+                  เดิมบริการกินที่เหลือทั้งหมด จอกว้างเลยมีช่องว่างโล่งกลางตาราง แล้วคอลัมน์อื่นอัดกันอยู่ขวา */}
+              <col style={{ width: 'max(2.5rem, 3.5cqi)' }} />
+              <col style={{ width: 'max(10rem, 12cqi)' }} />
               <col />
-              <col style={{ width: '8.75rem' }} />
-              <col style={{ width: '10.75rem' }} />
-              <col style={{ width: '10.5rem' }} />
+              <col style={{ width: 'max(9.5rem, 16cqi)' }} />
+              <col style={{ width: 'max(7.25rem, 10.5cqi)' }} />
+              <col style={{ width: 'max(5.75rem, 8.5cqi)' }} />
+              <col style={{ width: 'max(6.75rem, 8.5cqi)' }} />
+              <col style={{ width: 'max(10.75rem, 14cqi)' }} />
             </colgroup>
             <thead>
               <tr>
                 <th><SortHead column="created_at" {...SORTABLE.created_at} sort={sort} order={order} onSort={sortBy} /></th>
                 <th>{headSortPicker}</th>
                 <th><SortHead column="title" {...SORTABLE.title} sort={sort} order={order} onSort={sortBy} /></th>
+                <th>ผู้รับบริการ</th>
                 <th><SortHead column="start_date" {...SORTABLE.start_date} sort={sort} order={order} onSort={sortBy} /></th>
-                <th>พนักงานที่รับ</th>
-                <th>สถานะ</th>
+                <th className="num">ค่าจ้าง</th>
+                <th className="center">ทีม</th>
+                <th className="center">สถานะ</th>
               </tr>
             </thead>
             <tbody>
@@ -364,75 +397,57 @@ export default function CaseListPage() {
                   {/* ลำดับนับต่อเนื่องข้ามหน้า — เป็นลำดับของ "รายการที่เห็นตอนนี้" ไม่ใช่เลขประจำตัว */}
                   <td className="row-index" data-label="ลำดับ">{(effPage - 1) * Number(perPage) + i + 1}</td>
                   <td className="mono link" data-label="รหัสเคส">{caseCode(c.case_id)}</td>
-                  <td className="cell-stack cell-wrap" data-label="บริการ">
-                    {/* สองสายบริการเก็บชื่อคนละคอลัมน์ — กายภาพมาก่อนเพราะเคสที่ผูกแพ็คเกจไว้จะไม่มีเรท Homecare */}
-                    {/* รหัสแพ็คเกจ (20 พ.ย. 2569) — ค้นหาเคสด้วยรหัสได้ที่ช่องค้นหาด้านบน */}
-                    {(c.physio_package_id ? c.physio_package_code : c.pkg_rate_code) && (
-                      <span className="pkg-code">{c.physio_package_id ? c.physio_package_code : c.pkg_rate_code}</span>
-                    )}
-                    {c.physio_package_name ? (
-                      <>{c.physio_package_name}
-                        {packQtyText(c) && <span className="muted"> · {packQtyText(c)}</span>}
-                        {c.physio_sessions && <span className="muted"> · {physioSessionsText(c)}</span>}</>
-                    ) : c.format_name ? (
-                      <>{c.format_name}{c.grade_name && <span className="muted"> · {c.grade_name}</span>}
-                        {packQtyText(c) && <span className="muted"> · {packQtyText(c)}</span>}</>
-                    ) : (
-                      <span className="muted">ไม่ระบุบริการ</span>
-                    )}
-                    {/* server รุ่นเก่า (ไม่มี physio_addons) — ยังบอกแพ็กที่เก็บเงินรวมแบบเดิม */}
-                    {!c.physio_addons && bundledPhysioText(c) && <span className="muted"> + {bundledPhysioText(c)}</span>}
-                    {/* บรรทัดรองคือผู้รับบริการ (ผู้รับการดูแล) ไม่ใช่ผู้ว่าจ้าง — พนักงานจับคู่/ตามงานด้วยชื่อคนที่ไปดูแล */}
-                    {/* เบอร์โทรต่อท้ายชื่อผู้รับบริการ (เดิมเป็นคอลัมน์ของตัวเอง) — stopPropagation กันกดเบอร์แล้วเปิด popup ตามไปด้วย */}
-                    <span className="cell-sub">
-                      {c.client_name}
-                      {c.client_phone && (
-                        <>{' · '}<a className="link mono" href={`tel:${c.client_phone}`} onClick={(e) => e.stopPropagation()}>{formatPhone(c.client_phone)}</a></>
+                  <td className="cell-wrap case-service" data-label="บริการ">
+                    {/* สองสายบริการเก็บชื่อคนละคอลัมน์ — กายภาพมาก่อนเพราะเคสที่ผูกแพ็คเกจไว้จะไม่มีเรท Homecare
+                        โชว์แค่ชื่อแพ็กเกจ ไม่โชว์ชิปรหัส (ผู้ใช้ขอ 19 ธ.ค. 2569) — ยังค้นหาเคสด้วยรหัสได้ที่ช่องค้นหาด้านบน */}
+                    <span className="case-service-line">
+                      {c.physio_package_name ? (
+                        <span className="case-service-name">{c.physio_package_name}
+                          {packQtyText(c) && <span className="muted"> · {packQtyText(c)}</span>}
+                          {c.physio_sessions && <span className="muted"> · {physioSessionsText(c)}</span>}</span>
+                      ) : c.format_name ? (
+                        <span className="case-service-name">{c.format_name}{c.grade_name && <span className="muted"> · {c.grade_name}</span>}
+                          {packQtyText(c) && <span className="muted"> · {packQtyText(c)}</span>}</span>
+                      ) : (
+                        <span className="muted">ไม่ระบุบริการ</span>
                       )}
+                      {/* server รุ่นเก่า (ไม่มี physio_addons) — ยังบอกแพ็กที่เก็บเงินรวมแบบเดิม */}
+                      {!c.physio_addons && bundledPhysioText(c) && <span className="muted"> + {bundledPhysioText(c)}</span>}
                     </span>
                     {/* แพ็กกายภาพเสริมของเคส Homecare นี้ — อยู่ในแถวเดียวกับเคสแม่ ไม่ขึ้นเป็นแถวแยก (ผู้ใช้ขอ 10 พ.ย. 2569)
-                        ช่องนี้บอกแค่ "แพ็กอะไร ราคาเท่าไร" · คนรับอยู่คอลัมน์พนักงาน · สถานะอยู่คอลัมน์สถานะ (แต่ละอย่างอยู่ในคอลัมน์ของมัน)
-                        (server ซ่อนแถวแพ็กเฉพาะเมื่อแถวแม่อยู่ในรายการเดียวกัน — ดู list() ใน cases/repo.js) */}
+                        คนรับอยู่คอลัมน์ทีม · สถานะอยู่ท้ายบรรทัดนี้ (server ซ่อนแถวแพ็กเฉพาะเมื่อแถวแม่อยู่ในรายการเดียวกัน) */}
                     <AddonLines addons={c.physio_addons} />
                   </td>
-                  <td data-label="เริ่ม / ค่าจ้าง">
-                    {c.start_date ? formatDate(c.start_date) : <span className="muted">ยังไม่ระบุ</span>}
-                    {totalFee(c) != null && <span className="cell-sub">{formatBaht(totalFee(c))}</span>}
-                  </td>
-                  <td className={`cell-wrap${c.assigned_name || c.partner_name || c.physio_addons?.some((a) => a.assigned_name) ? '' : ' is-blank'}`} data-label="พนักงานที่รับ">
-                    {/* เคสหนึ่งมีพนักงานได้หลายคน — โชว์ทุกคน ไม่ใช่แค่คนที่ระบบอ้างเป็นตัวหลัก
-                        รหัสพนักงานโชว์เฉพาะตอนมีคนเดียว ไม่งั้นแถวจะยาวจนอ่านชื่อไม่ทัน */}
-                    {c.assigned_name ? (
-                      <>
-                        {/* หลายคน = คนละบรรทัด (ผู้ใช้ขอ 20 พ.ย. 2569) — เดิมต่อกันด้วย " · " แล้วชื่อขาดกลางบรรทัด
-                            team_names มาจาก server เป็น string ต่อด้วย " · " (cases/repo.js) */}
-                        {[c.assigned_name, ...(c.team_names ? c.team_names.split(' · ') : [])].map((n, i) => (
-                          <span key={i} className="staff-name">{n}</span>
-                        ))}
-                        {c.assigned_to && !c.team_count && <span className="cell-sub mono">{c.assigned_to}</span>}
-                      </>
-                    ) : c.partner_name ? (
-                      /* ส่งนัดให้พาร์ทเนอร์แล้ว (11 ธ.ค. 2569) — หัวหน้าบริษัทเลือกคนไปเอง */
-                      <>
-                        <span className="staff-name">{c.partner_name}</span>
-                        <span className="cell-sub">ส่งให้พาร์ทเนอร์</span>
-                      </>
-                    ) : (
-                      <span className="muted">—</span>
-                    )}
-                    {/* นักกายภาพของแพ็กเสริม — บรรทัดรองใต้คนดูแล Homecare (ยังไม่จับคู่ = ไม่ขึ้น · สถานะบอกอยู่แล้ว) */}
-                    {c.physio_addons?.filter((a) => a.assigned_name).map((a) => (
-                      <span key={a.case_id} className="cell-sub case-addon-staff">
-                        <span className="case-addon-mini">กายภาพ</span> {a.assigned_name}
+                  {/* ผู้รับบริการ (ผู้รับการดูแล) ไม่ใช่ผู้ว่าจ้าง — พนักงานจับคู่/ตามงานด้วยชื่อคนที่ไปดูแล
+                      เบอร์โทรเป็นบรรทัดรอง (ส่วนใหญ่ไม่มี) — stopPropagation กันกดเบอร์แล้วเปิด popup ตามไปด้วย */}
+                  <td className="cell-wrap" data-label="ผู้รับบริการ">
+                    {c.client_name
+                      ? c.client_name.split(/\s+/).filter(Boolean).map((part, k) => (
+                          <Fragment key={k}>{k > 0 && ' '}<span className="name-part">{part}</span></Fragment>
+                        ))
+                      : <span className="muted">—</span>}
+                    {c.client_phone && (
+                      <span className="cell-sub">
+                        <a className="link mono" href={`tel:${c.client_phone}`} onClick={(e) => e.stopPropagation()}>{formatPhone(c.client_phone)}</a>
                       </span>
-                    ))}
+                    )}
                   </td>
-                  <td data-label="สถานะ">
+                  <td className="nowrap" data-label="วันที่เริ่ม">
+                    {c.start_date ? formatDate(c.start_date) : <span className="muted">ยังไม่ระบุ</span>}
+                  </td>
+                  <td className="num" data-label="ค่าจ้าง">
+                    {totalFee(c) != null ? formatBaht(totalFee(c)) : <span className="muted">—</span>}
+                  </td>
+                  <td className="center" data-label="ทีม">
+                    {/* วงกลมอักษรย่อ กดดูชื่อ/รหัส/ตำแหน่ง/เบอร์ได้ (ผู้ใช้ขอ 19 ธ.ค. 2569) — แถวสูงเท่ากันไม่ว่าทีมกี่คน */}
+                    <TeamAvatars people={teamOf(c)} canOpenEmployee={canOpenEmployee} />
+                  </td>
+                  <td className="center" data-label="สถานะ">
                     {/* สถานะของเคส (Homecare) — สถานะของแพ็กกายภาพเสริมอยู่ท้ายบรรทัด "+ กายภาพ" ในช่องบริการ
                         ป้ายเป็นลูกตรงของ td — กฎโหมดการ์ดใช้ "td > .badge" ย้ายสถานะไปมุมขวาบนของการ์ด */}
                     <span className={`badge case-${caseStage(c).key}`}>{caseStage(c).label}</span>
                     {/* รายการ "ใกล้ครบกำหนด" มีไว้ถามลูกค้าว่าจะต่อไหม — ตอบว่าต่อแล้วกดต่อจากแถวนี้ได้เลย ไม่ต้องเปิดป๊อปอัปก่อน */}
-                    {pseudo === 'ending_soon' && (
+                    {(pseudo === 'ending_soon' || (pseudo === 'pack_done' && !c.renewed_to)) && (
                       <Link
                         className="btn tiny row-renew"
                         to={`/cases/new?renew=${c.case_id}`}
@@ -448,13 +463,13 @@ export default function CaseListPage() {
               {/* โหลดครั้งแรกยังไม่มีข้อมูลเลย — ต้องบอกว่ากำลังโหลด ไม่ใช่ปล่อยตารางว่างเงียบๆ
                   (ถ้ามีข้อมูลเก่าอยู่แล้ว คงไว้ให้อ่านต่อระหว่างโหลดรอบใหม่ ไม่ให้จอกระพริบ) */}
               {loading && rows.length === 0 && (
-                <tr><td colSpan={6} className="empty">กำลังโหลด…</td></tr>
+                <tr><td colSpan={8} className="empty">กำลังโหลด…</td></tr>
               )}
 
               {/* error มีแถบของตัวเองอยู่แล้ว — ไม่ต้องบอกซ้ำว่า "ไม่มีข้อมูล" ทั้งที่จริงๆ คือโหลดไม่สำเร็จ */}
               {!loading && !error && rows.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="empty">
+                  <td colSpan={8} className="empty">
                     {filtered ? (
                       <>
                         ไม่พบเคสที่ตรงกับเงื่อนไข{' '}

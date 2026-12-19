@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { api } from '../api.js';
 import { useToast } from '../toast.jsx';
 import {
-  POSITION_LABELS, VISIT_STATE_LABELS, MONTH_LABELS, formatBaht, formatDate, timeText, toBuddhistYear, todayTH, positionsForCase,
+  POSITION_LABELS, VISIT_STATE_LABELS, MONTH_LABELS, formatBaht, formatDate, timeText, toBuddhistYear, todayTH, positionsForCase, coverPositionsForCase,
   locationNoteText,
 } from '../labels.js';
 import LineIcon from './LineIcon.jsx';
@@ -304,7 +304,13 @@ export default function CaseVisits({ caseId, caseItem = null, target = null, rea
   const teamIds = new Set(staff.map((s) => s.employee_id));
   // คนนอกทีม: เฉพาะตำแหน่งที่ตรงกับบริการของเคส (กายภาพ = สายบำบัด) — กติกาเดียวกับตอนจับคู่ (positionsForCase)
   const wanted = caseItem ? positionsForCase(caseItem) : null;
-  const outsiders = allStaff.filter((e) => !teamIds.has(e.employee_id) && (!wanted || wanted.includes(e.position)));
+  // + ตำแหน่งสูงกว่าแพ็กเกจไปแทนได้ (19 ธ.ค. 2569 · ซื้อ NA ส่ง PN/RN) ต่อท้ายคนที่ตรง · ค่าจ้างกะยังเป็นเรทแพ็กเกจ
+  const cover = caseItem ? coverPositionsForCase(caseItem) : null;
+  const notInTeam = allStaff.filter((e) => !teamIds.has(e.employee_id));
+  const outsiders = [
+    ...notInTeam.filter((e) => !wanted || wanted.includes(e.position)),
+    ...(wanted && cover ? notInTeam.filter((e) => cover.includes(e.position)) : []),
+  ];
   const teamChips = staff.map((s) => ({ ...s, dotClass: multi ? dotClass(s.employee_id) : null }));
   // นัดถัดไปของคนเดิมในเคสนี้ที่ยังเปลี่ยนได้ — ตัวเลือก "เปลี่ยนทั้งชุด" ในกล่อง
   const followUpsOf = (v) => visits.filter((o) => o.visit_id !== v.visit_id && canSwap(o)

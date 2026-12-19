@@ -271,3 +271,29 @@ describe('รายได้ตาม BU: ช่วงเวลา · ตัว�
     assert.ok(lines.some((l) => l[0] === 'I1' && l[7] === 'เกิน 90 วัน'));
   });
 });
+
+describe('ตำแหน่งสูงกว่าแพ็กเกจไปแทนได้ (19 ธ.ค. 2569)', async () => {
+  const { coverPositionsForCase, coverText, positionsForCase } = await import('../src/labels.js');
+
+  test('ซื้อ NA: PN และ RN ไปแทนได้ · CG ไม่ได้', () => {
+    const c = { pkg_staff_tier: 'NA' };
+    assert.deepEqual(positionsForCase(c), ['assistant_nurse']);
+    assert.deepEqual(coverPositionsForCase(c), ['practical_nurse', 'nurse']);
+    assert.equal(coverText(c, 'practical_nurse'), 'PN แทน NA');
+    assert.equal(coverText(c, 'assistant_nurse'), null);
+    assert.equal(coverText(c, 'caregiver'), null);
+  });
+
+  test('ไล่ขั้น CG < NA < PN < RN · RN ไม่มีใครสูงกว่า', () => {
+    assert.deepEqual(coverPositionsForCase({ pkg_staff_tier: 'CG' }), ['assistant_nurse', 'practical_nurse', 'nurse']);
+    assert.deepEqual(coverPositionsForCase({ pkg_staff_tier: 'PN' }), ['nurse']);
+    assert.equal(coverPositionsForCase({ pkg_staff_tier: 'RN' }), null);
+  });
+
+  test('กายภาพ / ยังไม่เลือกบริการ = ไม่มีกลุ่มไปแทน', () => {
+    assert.equal(coverPositionsForCase({ service_kind: 'physio', pkg_staff_tier: 'NA' }), null);
+    assert.equal(coverPositionsForCase({ physio_package_id: 3 }), null);
+    assert.equal(coverPositionsForCase({}), null);
+    assert.equal(coverText(null, 'nurse'), null);
+  });
+});

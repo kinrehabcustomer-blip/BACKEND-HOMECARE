@@ -32,7 +32,7 @@ export const ALERT_KEYS = {
   attendance: ['exceptions', 'unstaffed_today', 'partner_attention'],
   payroll: ['unreleased', 'unbatched', 'draft_runs'],
   // visit_proposals = เวลาที่นักกายภาพเสนอ รออนุมัติ (cases/proposals.js · 30 พ.ย. 2569)
-  cases: ['unassigned', 'overdue_close', 'ending_soon', 'no_staff_pay', 'closed_no_invoice', 'visit_proposals'],
+  cases: ['unassigned', 'overdue_close', 'pack_done', 'ending_soon', 'no_staff_pay', 'closed_no_invoice', 'visit_proposals'],
   invoices: ['overdue', 'draft_stale', 'data_stale'],
 };
 

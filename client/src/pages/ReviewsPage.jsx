@@ -72,7 +72,7 @@ export default function ReviewsPage() {
   return (
     <PageRefresh onRefresh={load} busy={loading}>
       {/* ดีไซน์ v2 (23 พ.ย. 2569): หัวหน้าบนจอคอม · มือถือซ่อนแบบ sr-only เหมือนเดิม (การ์ดสรุปเป็นส่วนบนสุด) */}
-      <header className="page-head kd-head kd-head-list">
+      <header className="page-head kd-head kd-head-list has-ico ph-reviews">
         <div>
           <h1>คะแนนประเมินจากญาติ</h1>
           <p className="muted">แบบประเมินนี้เปิดใช้กับพนักงานที่ออกไปดูแลผู้รับบริการ — CG, NA, PN, RN และสายบำบัด</p>

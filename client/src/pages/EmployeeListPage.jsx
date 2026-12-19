@@ -139,7 +139,7 @@ export default function EmployeeListPage() {
     <PageRefresh onRefresh={() => setReloadKey((k) => k + 1)} busy={loading}>
       {/* ดีไซน์ v2 (23 พ.ย. 2569): หัวหน้าบนจอคอม (ชื่อ + คำอธิบาย) · มือถือซ่อนแบบ sr-only เหมือนเดิม (admin-data.css)
           ปุ่มเพิ่มยังอยู่ในแถบตัวกรองเหมือนเดิม — CSS ยกไปวางมุมขวาของหัวนี้ */}
-      <header className="page-head kd-head kd-head-list">
+      <header className="page-head kd-head kd-head-list has-ico ph-employees">
         <div>
           <h1>พนักงาน</h1>
           <p className="muted">แตะแถวเพื่อดูประวัติพนักงาน</p>

@@ -70,7 +70,7 @@ export default function DashboardPage() {
   return (
     <PageRefresh onRefresh={reload} busy={loading}>
       {/* ดีไซน์ v2 (23 พ.ย. 2569): หัวหน้ากลับมาแสดง — ชื่อหน้า + วันนี้ (ตัวหนังสืออย่างเดียว ไม่แตะข้อมูล) */}
-      <header className="page-head ops-head">
+      <header className="page-head ops-head has-ico ph-dashboard">
         <div>
           <h1>ภาพรวม</h1>
           <p className="muted">{TODAY_TEXT()}</p>

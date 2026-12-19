@@ -11,3 +11,16 @@ export function placeUnder(rect, { maxWidth = 480, gap = 12, offset = 6 } = {}) 
   const left = Math.min(Math.max(gap, rect.right - width), vw - width - gap);
   return { top: rect.bottom + offset, left, width };
 }
+
+/**
+ * แผงที่กางใต้ปุ่ม แต่ถ้าที่ข้างล่างไม่พอ (ปุ่มอยู่แถวล่างของจอ) และข้างบนมีที่มากกว่า = กางขึ้นข้างบนแทน
+ * ผู้ใช้แจ้ง 19 ธ.ค. 2569 "ถ้าเคสอยู่ล่าง… ไม่ให้ตกขอบ" (แผงทีมในตารางเคส)
+ * height = ความสูงจริงของแผง (วัดหลัง render) · maxHeight = ที่ว่างฝั่งที่เลือก — สูงกว่านั้นให้แผงเลื่อนในตัว
+ */
+export function placeAround(rect, height, { maxWidth = 480, gap = 12, offset = 6 } = {}) {
+  const { left, width } = placeUnder(rect, { maxWidth, gap, offset });
+  const below = window.innerHeight - rect.bottom - offset - gap;
+  const above = rect.top - offset - gap;
+  if (height <= below || below >= above) return { top: rect.bottom + offset, left, width, maxHeight: below };
+  return { top: rect.top - offset - Math.min(height, above), left, width, maxHeight: above };
+}

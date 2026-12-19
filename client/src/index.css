@@ -5629,6 +5629,20 @@ a.history-item:focus-visible { outline: 2px solid var(--brand); outline-offset: 
 .staff-opt-check { width: 1.125rem; height: 1.125rem; flex-shrink: 0; color: var(--brand); }
 .staff-opt-main + .staff-opt-check { margin-left: auto; }
 .staff-empty { margin: 0.5rem 0.625rem; font-size: 0.8125rem; color: var(--muted); }
+/* สองกลุ่มในช่องเลือกพนักงาน (19 ธ.ค. 2569): ตรงแพ็กเกจ · ตำแหน่งสูงกว่าที่ไปแทนได้ */
+.staff-group-head { margin: 0.5rem 0.625rem 0.25rem; font-size: 0.75rem; font-weight: 700; color: var(--tone-green-ink); }
+.staff-group-head.is-cover { margin-bottom: 0; color: var(--tone-blue-ink); }
+.staff-group-note { margin: 0 0.625rem 0.25rem; font-size: 0.75rem; color: var(--muted); }
+.staff-group-cover { margin-top: 0.375rem; padding-top: 0.25rem; border-top: 1px solid var(--border); }
+.staff-opt-tag.is-cover { background: var(--tone-blue-bg); color: var(--tone-blue-ink); }
+.staff-opt-tag.is-cover.pos-nurse { background: #efe7fb; color: #5b34a8; }
+:root[data-theme='dark'] .staff-opt-tag.is-cover.pos-nurse { background: #2a1f45; color: #c4a8f5; }
+/* ป้าย "PN แทน NA" ข้างชื่อคนที่ไปดูแลแทนในทีมของเคส */
+.cover-tag {
+  display: inline-block; margin-left: 0.375rem; padding: 0.0625rem 0.5rem; border-radius: 999px;
+  font-size: 0.6875rem; font-weight: 700; vertical-align: 0.0625rem; white-space: nowrap;
+  background: var(--tone-blue-bg); color: var(--tone-blue-ink);
+}
 
 /* มือถือ: แผ่นจากขอบล่าง — z-index สูงกว่า popup (60) ต่ำกว่า toast (100) */
 .staff-sheet-backdrop {
@@ -6936,6 +6950,14 @@ h1, h2, h3, h4, .page-hero-title, .cal-title, .login-heading h1 {
 @media (max-width: 600px) {
   .visit-summary.pack-row { flex-direction: column; align-items: stretch; }
   .visit-summary.pack-row > .btn { justify-content: center; }
+}
+/* ใช้ครบแพ็กแล้ว → ต่อเคส / ปิดเคส (CaseModal · 19 ธ.ค. 2569) */
+.pack-done-row > p { margin: 0; }
+.pack-done-row .cell-sub { display: block; margin-top: 0.25rem; }
+.pack-done-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+@media (max-width: 600px) {
+  .pack-done-actions { width: 100%; }
+  .pack-done-actions > .btn { flex: 1; justify-content: center; }
 }
 
 /* จำนวนวันต่อรอบของรูปแบบบริการ (PackagesPage · 16 พ.ย. 2569) — ช่องตัวเลขเล็กในรายการรูปแบบ */

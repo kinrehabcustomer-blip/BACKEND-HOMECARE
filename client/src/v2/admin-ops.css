@@ -199,9 +199,12 @@
   :is(.content, .content > .pull-zone > .pull-content) > .page-head.ops-head:has(+ .list-card) { margin-bottom: 1rem; }
   :is(.content, .content > .pull-zone > .pull-content) > .list-card:is(.ops-list, .ops-card),
   :is(.content, .content > .pull-zone > .pull-content) > .page-head.ops-head + .list-card:is(.ops-list, .ops-card) {
-    margin: 0 0 1.375rem;
+    /* ชิดขอบล่างจอ (ผู้ใช้ขอ 19 ธ.ค. 2569 "ขอบตารางด้านล่างเหลือพื้นที่นิดนึง ดึงลงมาให้เต็ม")
+       เดิมเว้นล่าง 1.375rem — การ์ดยืดลงถึงขอบจอ ขอบล่างเรียบไม่มีเส้น/มุมโค้ง เหมือนแผ่นที่ต่อลงไปใต้ขอบจอ */
+    margin: 0;
     border: 1px solid var(--border);
-    border-radius: 1rem;
+    border-bottom: 0;
+    border-radius: 1rem 1rem 0 0;
   }
 
   /* ---- .ops-list: ตัวกรองบนพื้น ตารางเป็นการ์ด ---- */
@@ -219,12 +222,12 @@
        hidden ทำให้แถวที่เกินจอถูกตัดทิ้ง เลื่อนตารางไม่ได้ (ผู้ใช้แจ้ง 24 พ.ย. 2569) · auto ยังตัดมุมโค้งให้เหมือนเดิม */
     overflow: auto;
   }
-  .list-card.ops-list > .table-wrap:last-child { border-bottom: 1px solid var(--border); border-radius: 1rem; }
+  .list-card.ops-list > .table-wrap:last-child { border-radius: 1rem 1rem 0 0; }
   .list-card.ops-list > .pager {
     margin: 0; padding: 0.625rem 1.25rem;
     background: var(--surface);
-    border: 1px solid var(--border); border-top-color: var(--divider);
-    border-radius: 0 0 1rem 1rem;
+    border: 1px solid var(--border); border-top-color: var(--divider); border-bottom: 0;
+    border-radius: 0;
   }
   .list-card.ops-list > .error { margin: 0 0 0.75rem; }
 
@@ -283,7 +286,7 @@
   }
   .case-list .table.case-table tbody td { padding-block: 0.875rem; }
   /* ป้ายสถานะยาวสุด ("ยังไม่จับคู่พนักงาน") ต้องไม่โดน … ตัด — คอลัมน์สถานะกว้างขึ้นเล็กน้อย (คอลัมน์บริการยืดหดแทน) */
-  .case-list .table.case-table col:last-child { width: 12rem !important; }
+  .case-list .table.case-table:not(.case-table-b) col:last-child { width: 12rem !important; }
   .case-list .table.case-table tbody td[data-label='บริการ'] { font-weight: 500; }
   .case-list .table.case-table tbody td[data-label='บริการ'] > .muted { font-weight: 400; }
   .case-list .table.case-table tbody td[data-label='บริการ'] .cell-sub { margin-top: 0.125rem; font-weight: 400; }
@@ -721,3 +724,79 @@
   .toolbar.fbar .fbar-row:has(> .todo-btn):has(> .inv-tax-btn) > .inv-tax-btn { flex: 1 1 0; min-width: 0; padding-inline: 0.375rem; gap: 0.375rem; }
   .toolbar.fbar .fbar-row:has(> .todo-btn):has(> .inv-tax-btn) > .inv-csv-btn .inv-csv-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 }
+
+/* =====================================================================================
+   ตารางเคสแบบ B (CaseListPage · ผู้ใช้เลือก 19 ธ.ค. 2569 "สมมาตร layout ถูกต้อง")
+   เรื่องละคอลัมน์ แถวสูงเท่ากัน · ค่าจ้างชิดขวาหลักตรงกัน · สถานะกลางคอลัมน์ · ทีมเป็นวงกลมกดดูได้
+   จัดวางเฉพาะจอกว้าง (≤600 = โหมดการ์ด มีกฎของตัวเอง)
+   ===================================================================================== */
+@media (min-width: 601px) {
+  /* กล่องตารางเป็น container — ความกว้างคอลัมน์ (colgroup ใน CaseListPage) ใช้ cqi = % ของกล่องนี้ */
+  .case-list .table-wrap:has(> .case-table-b) { container-type: inline-size; }
+  .case-table-b tbody td { height: 4rem; }
+  .case-table-b th.num, .case-table-b td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .case-table-b td.num { font-weight: 600; color: var(--heading); }
+  .case-table-b th.center, .case-table-b td.center { text-align: center; }
+  .case-table-b td.nowrap { white-space: nowrap; }
+  /* ไหลเป็นข้อความ: ชิปรหัสนำหน้า ชื่อแพ็กตัดบรรทัดต่อใต้ชิปได้ ไม่บีบเป็นคอลัมน์แคบ */
+  .case-table-b .case-service-line { display: block; line-height: 1.5; }
+  .case-table-b .case-service-line .pkg-code { margin: 0 0.375rem 0 0; vertical-align: 0.0625rem; }
+  .case-table-b .case-service-name { font-weight: 600; color: var(--heading); }
+  .case-table-b .case-service-name .muted { font-weight: 400; }
+  /* ชื่อคนยาวตัดที่ช่องว่าง (ชื่อ | นามสกุล) ไม่หักกลางคำ — เบราว์เซอร์ตัดไทยตามพจนานุกรม ชื่อเฉพาะจึงโดนหัก
+     แต่ละท่อนเป็น inline-block ไม่ตัดข้างใน ยกเว้นท่อนเดียวยาวเกินช่อง */
+  .case-table-b .name-part { display: inline-block; max-width: 100%; }
+  /* สลับพื้นเว้นแถว — ตาไล่แถวยาวข้ามคอลัมน์ได้ไม่หลุด (hover ของรายการเคสยังชนะ) */
+  .case-table-b tbody tr:nth-child(even) td { background: color-mix(in srgb, var(--surface-2) 50%, var(--surface)); }
+  .case-table-b td.center .row-renew { margin: 0.375rem auto 0; display: table; }
+  .case-table-b td.center .team-stack { margin-left: 0; }
+}
+
+/* วงกลมทีม (TeamAvatars) — ปุ่มเดียวทั้งกอง สูง 44px ให้นิ้วกดโดน */
+.team-stack {
+  display: inline-flex; align-items: center;
+  min-height: 2.75rem; padding: 0 0.25rem; margin-left: -0.25rem;
+  border: 0; border-radius: 999px; background: none; cursor: pointer;
+}
+.team-stack:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
+.team-stack:hover .team-dot, .team-stack[aria-expanded='true'] .team-dot { box-shadow: 0 0 0 1.5px var(--brand); }
+.team-dot {
+  flex: none; display: inline-flex; align-items: center; justify-content: center;
+  width: 1.875rem; height: 1.875rem; border-radius: 50%;
+  border: 2px solid var(--surface);
+  font-size: 0.6875rem; font-weight: 700; line-height: 1;
+}
+.team-stack .team-dot + .team-dot { margin-left: -0.5rem; }
+.team-dot.tone-blue   { background: var(--tone-blue-bg);  color: var(--tone-blue-ink); }
+.team-dot.tone-green  { background: var(--tone-green-bg); color: var(--tone-green-ink); }
+.team-dot.tone-gold   { background: var(--tone-gold-bg);  color: var(--tone-gold-ink); }
+.team-dot.tone-pink   { background: var(--case-partner-bg); color: var(--case-partner-ink); }
+.team-dot.tone-purple { background: #efe7fb; color: #5b34a8; }
+.team-dot.tone-teal   { background: #e1f2ee; color: #17695a; }
+:root[data-theme='dark'] .team-dot.tone-purple { background: #2a1f45; color: #c4a8f5; }
+:root[data-theme='dark'] .team-dot.tone-teal   { background: #123029; color: #7fd3bf; }
+.team-dot.is-more { background: var(--tone-gray-bg); color: var(--tone-gray-ink); }
+
+/* แผงรายชื่อทีม — fixed ใต้วงกลม (placeUnder) · สูงกว่า popup (60) ต่ำกว่า toast (100) */
+.team-pop {
+  position: fixed; z-index: 90;
+  box-sizing: border-box; padding: 0.75rem;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 0.875rem;
+  box-shadow: 0 12px 32px rgba(36, 31, 23, 0.16);
+  overflow-y: auto; overscroll-behavior: contain; /* สูงเกินที่ว่างบนจอ (maxHeight จาก placeAround) = เลื่อนในแผง */
+}
+.team-pop-title { margin: 0 0 0.5rem; font-size: 0.75rem; font-weight: 600; color: var(--muted); }
+.team-pop-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.625rem; }
+.team-pop-item { display: flex; align-items: center; gap: 0.625rem; }
+.team-pop-text { display: flex; flex-direction: column; gap: 0.125rem; flex: 1; min-width: 0; }
+.team-pop-name { font-size: 0.875rem; font-weight: 600; color: var(--heading); }
+.team-pop-tag {
+  display: inline-block; vertical-align: 0.0625rem;
+  margin-left: 0.375rem; padding: 0.0625rem 0.4375rem; border-radius: 999px;
+  background: var(--brand-soft); color: var(--brand); font-size: 0.6875rem; font-weight: 600; white-space: nowrap;
+}
+.team-pop-sub { font-size: 0.75rem; color: var(--muted); }
+.team-pop-sub a { white-space: nowrap; }
+/* ทีมในตาราง: ห้ามตัดด้วย … (td ของตารางตั้ง ellipsis ไว้) */
+.case-table-b td[data-label='ทีม'] { overflow: visible; text-overflow: clip; }
+.team-pop-item > .btn { flex: none; }

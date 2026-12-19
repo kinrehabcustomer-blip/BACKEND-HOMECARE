@@ -245,7 +245,7 @@ export default function InvoiceListPage() {
     <PageRefresh onRefresh={() => setReloadKey((k) => k + 1)} busy={loading}>
       {/* ดีไซน์ v2 (23 พ.ย. 2569): หัวหน้า = ชื่อหน้า + จำนวนใบตามตัวกรองตอนนี้ (ตัวเลขที่ server ส่งมากับรายการ)
           ปุ่ม CSV / รอออกใบ ยังเป็นตัวเดิมในแถบตัวกรอง — จอคอมยกขึ้นไปวางมุมขวาของหัว (CSS · v2/admin-ops.css) */}
-      <header className="page-head ops-head inv-head">
+      <header className="page-head ops-head inv-head has-ico ph-invoices">
         <div>
           <h1>ใบแจ้งหนี้</h1>
           <p className="muted">

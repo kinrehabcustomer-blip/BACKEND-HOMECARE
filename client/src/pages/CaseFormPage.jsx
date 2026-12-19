@@ -5,7 +5,7 @@ import { useToast } from '../toast.jsx';
 import MapPicker from '../components/MapPicker.jsx';
 import {
   POSITION_LABELS, GENDER_LABELS, SERVICE_KIND_LABELS, ENGLISH_SURCHARGE, CASE_STATUS_LABELS, INVOICE_STATUS_LABELS,
-  formatBaht, ageFromBirthDate, positionsForCase, todayTH, serviceKindOf,
+  formatBaht, ageFromBirthDate, positionsForCase, coverPositionsForCase, coverText, todayTH, serviceKindOf,
 } from '../labels.js';
 import LineIcon from '../components/LineIcon.jsx';
 import StaffPicker from '../components/StaffPicker.jsx';
@@ -288,8 +288,11 @@ export default function CaseFormPage() {
      staff ยังเก็บทุกคนไว้ — เคสเก่าที่ผู้รับผิดชอบเป็นสายสำนักงานยังต้องโชว์ชื่อเดิมได้ */
   const fieldStaff = staff.filter((e) => e.can_take_cases);
   const matchingStaff = wantedPositions ? fieldStaff.filter((e) => wantedPositions.includes(e.position)) : fieldStaff;
-  // แสดงเฉพาะตำแหน่งที่เคสต้องการเท่านั้น — ไม่มีปุ่มดูทุกตำแหน่ง และไม่ถอยไปแสดงทุกคนเมื่อไม่มีใครตรง
-  const baseStaff = matchingStaff;
+  /* ตำแหน่งสูงกว่าแพ็กเกจไปแทนได้ (19 ธ.ค. 2569 · เช่นซื้อ NA ส่ง PN/RN) — กลุ่มที่สองใน StaffPicker
+     ตำแหน่งที่ต่ำกว่ายังไม่โชว์ · ไม่มีปุ่มดูทุกตำแหน่ง และไม่ถอยไปแสดงทุกคนเมื่อไม่มีใครตรง */
+  const coverPositions = coverPositionsForCase(form);
+  const coverStaff = coverPositions ? fieldStaff.filter((e) => coverPositions.includes(e.position)) : [];
+  const baseStaff = [...matchingStaff, ...coverStaff];
   const shownStaff =
     form.assigned_to && !baseStaff.some((e) => e.employee_id === form.assigned_to)
       ? [...baseStaff, ...staff.filter((e) => e.employee_id === form.assigned_to)]
@@ -475,7 +478,8 @@ export default function CaseFormPage() {
      ไม่บล็อก — คนระดับสูงกว่าทำงานระดับต่ำกว่าได้จริง แต่ต้องบอกให้รู้ก่อนบันทึก */
   const assignee = form.assigned_to ? staff.find((e) => e.employee_id === form.assigned_to) : null;
   const assigneeMismatch =
-    serviceChanged && assignee && wantedPositions && !wantedPositions.includes(assignee.position);
+    serviceChanged && assignee && wantedPositions && !wantedPositions.includes(assignee.position)
+    && !coverPositions?.includes(assignee.position); // ตำแหน่งสูงกว่าไปแทนได้ — ไม่ต้องเตือน
 
   /**
    * ช่องค่าจ้างว่างอยู่ + แพ็คเกจที่เลือกมีค่าตอบแทนกำหนดไว้ -> เติมให้เอง
@@ -2664,6 +2668,7 @@ export default function CaseFormPage() {
                       <p className="muted">
                         <span className="mono">{empId}</span>
                         {e && ` · ${POSITION_LABELS[e.position] ?? e.position}`}
+                        {e && coverText(form, e.position) && <span className="cover-tag">{coverText(form, e.position)}</span>}
                         {' · '}{i === 0 ? 'ผู้รับผิดชอบหลัก' : 'ทีมดูแลเคส'}
                       </p>
                     </div>
@@ -2679,6 +2684,7 @@ export default function CaseFormPage() {
                 staff={pickableStaff}
                 value=""
                 wantedPositions={wantedPositions}
+                coverPositions={coverPositions}
                 placeholder={pickedStaff.length ? '+ เพิ่มพนักงานอีกคน' : sendTo ? `— ส่งให้ ${sendTo.name} (เลือกพนักงานแทนได้) —` : '— ยังไม่จับคู่ (จับคู่ทีหลังได้) —'}
                 emptyText={pickedStaff.length ? 'เลือกพนักงานที่ตรงกับบริการนี้ครบแล้ว' : 'ยังไม่มีพนักงานตำแหน่งที่ตรงกับบริการนี้'}
                 invalid={Boolean(fieldErrors.assigned_to)}
@@ -2798,10 +2804,11 @@ export default function CaseFormPage() {
           {/* บอกให้รู้ว่ารายชื่อถูกกรองอยู่ ไม่ใช่ปล่อยให้สงสัยว่าทำไมคนที่หาไม่โผล่ */}
           {!isEdit && wantedPositions && (
             <p className="form-hint muted">
-              {matchingStaff.length > 0 ? (
+              {matchingStaff.length > 0 || coverStaff.length > 0 ? (
                 <>
-                  แสดงเฉพาะ<strong>{wantedPositions.map((p) => POSITION_LABELS[p]).join('/')}</strong>
+                  แสดง<strong>{wantedPositions.map((p) => POSITION_LABELS[p]).join('/')}</strong>
                   {' '}ที่ตรงกับบริการที่เลือก ({matchingStaff.length} คน)
+                  {coverStaff.length > 0 && <> และตำแหน่งสูงกว่าที่ไปแทนได้ ({coverStaff.length} คน) · ค่าจ้างคิดตามแพ็กเกจ</>}
                 </>
               ) : (
                 <>

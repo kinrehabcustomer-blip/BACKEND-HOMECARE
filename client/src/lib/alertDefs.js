@@ -89,6 +89,12 @@ export const ALERT_GROUPS = [
         to: '/cases?overdue_close=yes',
       },
       {
+        key: 'pack_done',
+        label: 'ใช้ครบแพ็กแล้วยังไม่ปิดเคส',
+        hint: 'ปิดเคส หรือต่อเคสถ้าลูกค้าใช้บริการต่อ',
+        to: '/cases?pack_done=yes',
+      },
+      {
         key: 'ending_soon',
         label: 'ใกล้ครบกำหนด — ยังไม่ได้ต่อเคส',
         hint: 'ครบภายใน 7 วัน · ถามลูกค้าว่าจะใช้บริการต่อไหม',

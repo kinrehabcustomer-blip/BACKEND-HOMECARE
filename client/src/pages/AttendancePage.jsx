@@ -180,7 +180,7 @@ export default function AttendancePage() {
   return (
     <PageRefresh onRefresh={refreshAll}>
       {/* ดีไซน์ v2 (23 พ.ย. 2569): หัวหน้า = ชื่อหน้า + คำอธิบายสั้นว่าหน้านี้ไว้ทำอะไร */}
-      <header className="page-head ops-head att-head">
+      <header className="page-head ops-head att-head has-ico ph-attendance">
         <div>
           <h1>การมาทำงาน</h1>
           <p className="muted">กะที่เช็คอินผิดปกติ ขาดงาน หรือค้างเช็คเอาท์ — ตรวจแล้วเคลียร์ทีละรายการ</p>

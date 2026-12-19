@@ -201,6 +201,24 @@ const PATIENT_LIVE = `
   (c.patient_id IS NOT NULL AND pt.medical_history IS DISTINCT FROM c.medical_history) AS medical_history_stale
 `;
 
+/** ใช้ครบแพ็กแล้ว (19 ธ.ค. 2569 · ผู้ใช้ขอ "ให้ขึ้นรอยืนยันปิดเคสเมื่อใช้ครบ") — ตรงกับ "ครบแล้ว" บนแผงสรุปในหน้าเคส
+    เพดาน = ครั้งของแพ็กกายภาพ / วันของรูปแบบ Homecare × จำนวนแพ็ก (กติกาเดียวกับ physioQuota.js)
+    ใช้ไป = ยอดยกมา + กายภาพ: นัดที่เสร็จแล้ว (status done) · Homecare: วันที่มีคนเช็คอิน (วันละหลายกะนับหนึ่ง)
+    ไม่มีเพดาน (รายวัน / แพ็กไม่ตั้งจำนวน) = ไม่มีวันครบ → FALSE · a = alias ของ cases (ใช้กับแพ็กเสริมใน SELECT_CASE ด้วย)
+    อ่าน pkg_service_formats.days — ensureAddonLink เตรียมคอลัมน์ไว้ให้แล้ว
+    ต้องประกาศก่อน SELECT_CASE (template ถูกประกอบตอนโหลดโมดูล) */
+const packUsedUpSql = (a) => `COALESCE((
+  SELECT u.cap > 0 AND u.used >= u.cap FROM (SELECT
+    ${a}.pkg_quantity * CASE WHEN ${a}.physio_package_id IS NOT NULL
+      THEN (SELECT up.sessions FROM physio_packages up WHERE up.physio_package_id = ${a}.physio_package_id)
+      ELSE (SELECT uf.days FROM pkg_service_formats uf WHERE uf.format_id = ${a}.pkg_format_id) END AS cap,
+    ${a}.carried_used + CASE WHEN ${a}.physio_package_id IS NOT NULL
+      THEN (SELECT COUNT(*) FROM case_visits uv WHERE uv.case_id = ${a}.case_id AND uv.status = 'done')
+      ELSE (SELECT COUNT(DISTINCT uv.visit_date) FROM case_visits uv
+             WHERE uv.case_id = ${a}.case_id AND uv.check_in_at IS NOT NULL) END AS used) u
+), FALSE)`;
+const PACK_USED_UP_SQL = packUsedUpSql('c');
+
 // ดึงชื่อพนักงานที่รับเคสและชื่อลูกค้ามาด้วยเลย หน้าเว็บจะได้ไม่ต้องยิง API ซ้ำทีละแถว
 //
 // ราคาเต็มก่อนลดของทั้งสองสาย (physio_original_price / rate_customer_price) ดึงมาด้วย
@@ -236,6 +254,18 @@ const SELECT_CASE = `
           JOIN employees te ON te.employee_id = t.employee_id
           WHERE t.case_id = c.case_id) AS team_names,
          (SELECT COUNT(*)::int FROM case_team t WHERE t.case_id = c.case_id) AS team_count,
+         /* ทีมดูแลแบบมีรหัส (19 ธ.ค. 2569) — คอลัมน์ "ทีม" ในรายการเคสเป็นวงกลมอักษรย่อ กดแล้วเห็นชื่อ/รหัส/ตำแหน่ง/เบอร์
+            และลิงก์ไปหน้าพนักงาน · คนหลัก (assigned_to) มาก่อน แล้วตามลำดับที่เพิ่มเข้าทีม (เหมือน team_names) */
+         COALESCE((SELECT json_agg(json_build_object(
+                   'employee_id', m.employee_id, 'first_name', m.first_name, 'last_name', m.last_name,
+                   'position', m.position, 'phone', m.phone, 'lead', m.lead)
+                 ORDER BY m.lead DESC, m.added_at, m.employee_id)
+          FROM (SELECT le.employee_id, le.first_name, le.last_name, le.position, le.phone, TRUE AS lead, NULL::text AS added_at
+                  FROM employees le WHERE le.employee_id = c.assigned_to
+                UNION ALL
+                SELECT te.employee_id, te.first_name, te.last_name, te.position, te.phone, FALSE, t.added_at::text
+                  FROM case_team t JOIN employees te ON te.employee_id = t.employee_id
+                 WHERE t.case_id = c.case_id AND t.employee_id IS DISTINCT FROM c.assigned_to) m), '[]'::json) AS team,
          /* บริษัทพาร์ทเนอร์ที่ได้นัดล่าสุดของเคสนี้ (ไม่นับนัดที่ยกเลิก) — ป้าย "ส่งให้พาร์ทเนอร์" (11 ธ.ค. 2569) */
          (SELECT pt.name FROM case_visits pv JOIN partners pt ON pt.partner_id = pv.partner_id
            WHERE pv.case_id = c.case_id AND pv.status <> 'cancelled'
@@ -265,7 +295,8 @@ const SELECT_CASE = `
                    'start_date', a.start_date, 'end_date', a.end_date,
                    'bill_with_parent', a.bill_with_parent,
                    'name', ap.name, 'code', ap.code, 'sessions', ap.sessions * a.pkg_quantity, 'pkg_quantity', a.pkg_quantity,
-                   'assigned_to', a.assigned_to, 'assigned_name', ae.first_name || ' ' || ae.last_name)
+                   'assigned_to', a.assigned_to, 'assigned_name', ae.first_name || ' ' || ae.last_name,
+                   'pack_used_up', ${packUsedUpSql('a')})
                  ORDER BY a.created_at, a.case_id)
           FROM cases a
           LEFT JOIN physio_packages ap ON ap.physio_package_id = a.physio_package_id
@@ -276,6 +307,8 @@ const SELECT_CASE = `
             AND (c.status <> 'closed' OR a.status = 'closed')), '[]'::json) AS physio_addons,
          /* แพ็กที่จองย้ายไปรอบใหม่ของเคส Homecare (addon_next) — ป๊อปอัปบอก "จะย้ายไปรอบที่ N เมื่อรอบนั้นเริ่ม" */
          (SELECT n.round_no FROM cases n WHERE n.case_id = c.addon_next) AS addon_next_round,
+         /* ใช้ครบแพ็กแล้ว — caseStage ฝั่งหน้าเว็บขึ้น "รอยืนยันปิดเคส" (ดู packUsedUpSql) */
+         ${PACK_USED_UP_SQL} AS pack_used_up,
          ${PATIENT_LIVE}
   FROM cases c
   LEFT JOIN employees e           ON e.employee_id  = c.assigned_to
@@ -323,15 +356,22 @@ const STAGE_PENDING_SQL = `COALESCE(c.start_date > :today, c.status = 'assigned'
     ไม่ใช่ "ยังไม่จับคู่พนักงาน" — ทั้งป้ายในตาราง ตัวกรอง และกระดิ่ง (ต้องตรงกับ caseStage ใน client/src/labels.js) */
 const PARTNER_SENT_SQL = `EXISTS (SELECT 1 FROM case_visits pv
   WHERE pv.case_id = c.case_id AND pv.partner_id IS NOT NULL AND pv.status <> 'cancelled')`;
+/* ใช้ครบแพ็กแล้ว (PACK_USED_UP_SQL) = รอยืนยันปิดเคส แม้ยังไม่ถึงวันสิ้นสุด — และชนะ "รอเริ่ม" (ใช้ครบแล้วย่อมไม่ใช่ยังไม่เริ่ม) */
 const CASE_STAGE_SQL = {
   unassigned: `c.status = 'unassigned' AND NOT ${PARTNER_SENT_SQL}`,
   partner: `c.status = 'unassigned' AND ${PARTNER_SENT_SQL}`,
-  pending_start: `c.status IN ('assigned', 'in_progress') AND ${STAGE_PENDING_SQL}`,
-  awaiting_close: `c.status IN ('assigned', 'in_progress') AND NOT ${STAGE_PENDING_SQL}
-    AND c.end_date IS NOT NULL AND c.end_date <= :today`,
+  pending_start: `c.status IN ('assigned', 'in_progress') AND ${STAGE_PENDING_SQL} AND NOT ${PACK_USED_UP_SQL}`,
+  awaiting_close: `c.status IN ('assigned', 'in_progress') AND (${PACK_USED_UP_SQL}
+    OR (NOT ${STAGE_PENDING_SQL} AND c.end_date IS NOT NULL AND c.end_date <= :today))`,
   active: `c.status IN ('assigned', 'in_progress') AND NOT ${STAGE_PENDING_SQL}
-    AND (c.end_date IS NULL OR c.end_date > :today)`,
+    AND (c.end_date IS NULL OR c.end_date > :today) AND NOT ${PACK_USED_UP_SQL}`,
 };
+
+/** ใช้ครบแพ็กแล้วแต่ยังไม่ปิดเคส — แถวในกระดิ่ง · เคสที่เลยวันสิ้นสุดไปแล้วนับใน OVERDUE_CLOSE_SQL แทน ไม่นับซ้ำ
+    ต้องส่ง :today มาด้วย */
+const PACK_DONE_SQL = `
+  c.status IN ('assigned', 'in_progress') AND ${PACK_USED_UP_SQL}
+  AND NOT (c.end_date IS NOT NULL AND c.end_date < :today)`;
 
 /** ใกล้ครบกำหนด (ภายใน ENDING_SOON_DAYS วัน) และยังไม่ได้ต่อเคส — ถามลูกค้าว่าจะใช้บริการต่อไหม
     เลยวันสิ้นสุดไปแล้วอยู่ใน OVERDUE_CLOSE_SQL แทน ไม่นับซ้ำ · ต้องส่ง :today และ :soon มาด้วย */
@@ -391,7 +431,7 @@ const CLOSED_NO_INVOICE_SQL = `
   AND NOT ${bundleCoveredSql('c')}
   AND NOT ${prepaidCoveredSql('c')}`; /* เข้าระบบกลางทางที่ลูกค้าจ่ายครบนอกระบบแล้ว ไม่ต้องมีใบ */
 
-export async function list({ q, status, case_type, service_kind, assigned_to, no_staff_pay, overdue_close, closed_no_invoice, ending_soon, year, month, page, per_page, sort, order }) {
+export async function list({ q, status, case_type, service_kind, assigned_to, no_staff_pay, overdue_close, pack_done, closed_no_invoice, ending_soon, year, month, page, per_page, sort, order }) {
   await ensureAddonLink();
   await promoteDueAddons(); // คอร์สกายภาพที่จองย้ายรอบไว้ ถึงเวลาแล้วย้ายก่อนอ่าน (ดู addonLink.js)
   const where = [];
@@ -438,6 +478,10 @@ export async function list({ q, status, case_type, service_kind, assigned_to, no
     where.push(`(${OVERDUE_CLOSE_SQL})`);
     params.today = isoDateTH(new Date());
   }
+  if (pack_done) {
+    where.push(`(${PACK_DONE_SQL})`);
+    params.today = isoDateTH(new Date());
+  }
   if (closed_no_invoice) {
     where.push(`(${CLOSED_NO_INVOICE_SQL})`);
   }
@@ -452,7 +496,7 @@ export async function list({ q, status, case_type, service_kind, assigned_to, no
      คิวงานทีละเคสไม่รวมแถว (ตรวจ 10 พ.ย. 2569) — ตัวกรองของค้างจากกระดิ่ง (ยังไม่ตั้งค่าจ้าง · เลยกำหนดปิด · ปิดแล้วไม่มีใบ
      · ใกล้ครบกำหนด) และ "ยังไม่จับคู่พนักงาน": แพ็กเป็นงานของตัวเอง (ต้องหานักกายภาพ/ตั้งค่าจ้าง/ออกใบของมันเอง)
      ถ้าแม่กับแพ็กติดพร้อมกัน การรวมทำให้งานของแพ็กหาย และกระดิ่งนับ 2 แต่รายการเห็น 1 */
-  const workQueue = Boolean(no_staff_pay || overdue_close || closed_no_invoice || ending_soon || status === 'unassigned');
+  const workQueue = Boolean(no_staff_pay || overdue_close || pack_done || closed_no_invoice || ending_soon || status === 'unassigned');
   if (!workQueue) where.push(foldAddonsSql(where));
 
   const clause = where.length ? `WHERE ${where.join(' AND ')}` : '';
@@ -3252,6 +3296,7 @@ export async function alertCounts() {
        /* สามตัวนี้ใช้ก้อนเกณฑ์เดียวกับตัวกรองใน list() (ดูหัวไฟล์ส่วน "ของค้าง")
           คำอธิบายของแต่ละเกณฑ์อยู่ที่ก้อนนั้น ไม่เขียนซ้ำที่นี่ */
        (SELECT COUNT(*) FROM cases c WHERE ${OVERDUE_CLOSE_SQL})     AS overdue_close,
+       (SELECT COUNT(*) FROM cases c WHERE ${PACK_DONE_SQL})         AS pack_done,
        (SELECT COUNT(*) FROM cases c WHERE ${NO_STAFF_PAY_SQL})      AS no_staff_pay,
        (SELECT COUNT(*) FROM cases c WHERE ${CLOSED_NO_INVOICE_SQL}) AS closed_no_invoice,
        (SELECT COUNT(*) FROM cases c WHERE ${ENDING_SOON_SQL})      AS ending_soon`,
@@ -3261,6 +3306,7 @@ export async function alertCounts() {
   return {
     unassigned: Number(row.unassigned),
     overdue_close: Number(row.overdue_close),
+    pack_done: Number(row.pack_done),
     no_staff_pay: Number(row.no_staff_pay),
     closed_no_invoice: Number(row.closed_no_invoice),
     ending_soon: Number(row.ending_soon),

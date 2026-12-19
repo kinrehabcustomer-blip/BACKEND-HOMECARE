@@ -1066,6 +1066,9 @@ if (process.env.RUN_DB_TESTS !== '1') {
 
       const firstNow = (await get(`/api/cases/${first.case_id}`, MANAGER)).body;
       assert.equal(firstNow.renewed_to, second.case_id);
+      // ทีมแบบมีรหัส (คอลัมน์ทีมในรายการเคส) — คนหลักมาก่อน ตามด้วยทีมดูแล
+      assert.deepEqual(firstNow.team.map((m) => [m.employee_id, m.lead]), [[FIELD.employee_id, true], ['EMP-0081', false]]);
+      assert.equal(firstNow.team[1].first_name, 'Team');
       assert.ok(!(await soonIds()).includes(first.case_id), 'ต่อแล้วต้องหลุดจากรายการใกล้ครบ');
       assert.equal((await get('/api/notify/alerts', MANAGER)).body.groups.cases.ending_soon, before - 1);
 
@@ -1089,6 +1092,44 @@ if (process.env.RUN_DB_TESTS !== '1') {
       const third = await post('/api/cases', { case_type: 'other', client_name: 'x', renewed_from: first.case_id }, MANAGER, 201);
       assert.equal(third.round_no, 2);
       await post('/api/cases', { case_type: 'other', client_name: 'x', renewed_from: second.case_id }, MANAGER, 409);
+    });
+
+    test('ใช้ครบแพ็กแล้ว = รอยืนยันปิดเคส แม้ยังไม่ถึงวันสิ้นสุด · ขึ้นตัวกรอง/กระดิ่ง · ปิดแล้วหลุด', async () => {
+      const { today } = await sql.one(`SELECT to_char(now() AT TIME ZONE 'Asia/Bangkok','YYYY-MM-DD') AS today`);
+      const inDays = (n) => new Date(Date.parse(`${today}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+      const { physio_package_id: pkg } = await sql.one(
+        `INSERT INTO physio_packages (name, sessions, original_price, special_price, staff_pay)
+         VALUES ('Two sessions', 2, 2000, 2000, 1000) RETURNING physio_package_id`);
+      const c = await post('/api/cases', {
+        case_type: 'other', client_name: 'Pack done', service_kind: 'physio', physio_package_id: pkg, fee: 2000,
+        start_date: inDays(-10), end_date: inDays(60), assigned_to: FIELD.employee_id,
+      }, MANAGER, 201);
+      const stageIds = async (q) => (await get(`/api/cases?${q}&per_page=100`, MANAGER)).body.data.map((x) => x.case_id);
+      const packDone = async () => (await get('/api/notify/alerts', MANAGER)).body.groups.cases.pack_done;
+      const addDone = (d) => sql.run(
+        `INSERT INTO case_visits (case_id, visit_date, status, check_in_at, check_out_at)
+         VALUES (:id, :d, 'done', (:d || ' 08:00:00+07')::timestamptz, (:d || ' 09:00:00+07')::timestamptz)`,
+        { id: c.case_id, d },
+      );
+
+      // ใช้ไป 1/2 — ยังกำลังให้บริการ
+      await addDone(inDays(-5));
+      assert.equal((await get(`/api/cases/${c.case_id}`, MANAGER)).body.pack_used_up, false);
+      assert.ok((await stageIds('status=active')).includes(c.case_id));
+      const before = await packDone();
+
+      // ใช้ครบ 2/2 — รอยืนยันปิดเคส ทั้งตัวกรองสถานะ ตัวกรองของค้าง และกระดิ่ง
+      await addDone(inDays(-2));
+      assert.equal((await get(`/api/cases/${c.case_id}`, MANAGER)).body.pack_used_up, true);
+      assert.ok((await stageIds('status=awaiting_close')).includes(c.case_id));
+      assert.ok(!(await stageIds('status=active')).includes(c.case_id));
+      assert.ok((await stageIds('pack_done=yes')).includes(c.case_id));
+      assert.equal(await packDone(), before + 1);
+
+      // ปิดเคสแล้ว — หลุดจากรายการและกระดิ่ง
+      await post(`/api/cases/${c.case_id}/close`, { end_date: today });
+      assert.ok(!(await stageIds('pack_done=yes')).includes(c.case_id));
+      assert.equal(await packDone(), before);
     });
 
     test('แพ็กกายภาพเสริม: เคส Homecare ซื้อแพ็กกายภาพเพิ่ม = เคสกายภาพแยกที่ผูก addon_of · ใบแจ้งหนี้แยก · ตรวจสาย/ผู้รับบริการ', async () => {
